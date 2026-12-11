@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>originatorVersion</key>
+  <string>SEB_Win_3.x</string>
+
+  <key>sebConfigPurpose</key>
+  <integer>0</integer>
+
+  <key>examTitle</key>
+  <string>ICC VsCode</string>
+
+  <key>examKeySalt</key>
+  <string>ICC-EXA</string>
+
+  <key>startURL</key>
+  <string>https://avac.ups.edu.ec/grado68/</string>
+
+  <key>browserViewMode</key>
+  <integer>0</integer>
+
+  <key>showTaskBar</key>
+  <true/>
+
+  <key>taskBarHeight</key>
+  <integer>48</integer>
+
+  <key>showReloadButton</key>
+  <true/>
+
+  <key>showTime</key>
+  <true/>
+
+  <key>enableBrowserWindowToolbar</key>
+  <false/>
+
+  <key>browserWindowAllowAddressBar</key>
+  <false/>
+
+  <key>newBrowserWindowAllowAddressBar</key>
+  <false/>
+
+  <key>allowBrowsingBackForward</key>
+  <false/>
+
+  <key>browserWindowAllowReload</key>
+  <true/>
+
+  <key>newBrowserWindowAllowReload</key>
+  <true/>
+
+  <key>newBrowserWindowNavigation</key>
+  <true/>
+
+  <key>blockPopUpWindows</key>
+  <false/>
+
+  <key>newBrowserWindowByLinkPolicy</key>
+  <integer>2</integer>
+
+  <key>newBrowserWindowByScriptPolicy</key>
+  <integer>2</integer>
+
+  <key>newBrowserWindowByLinkBlockForeign</key>
+  <false/>
+
+  <key>newBrowserWindowByScriptBlockForeign</key>
+  <false/>
+
+  <key>newBrowserWindowByLinkWidth</key>
+  <string>100%</string>
+
+  <key>newBrowserWindowByLinkHeight</key>
+  <string>100%</string>
+
+  <key>newBrowserWindowByLinkPositioning</key>
+  <integer>2</integer>
+
+  <key>enableJavaScript</key>
+  <true/>
+
+  <key>enableURLFilter</key>
+  <true/>
+
+  <key>URLFilterEnable</key>
+  <true/>
+
+  <key>enableURLContentFilter</key>
+  <false/>
+
+  <key>URLFilterEnableContentFilter</key>
+  <false/>
+
+  <key>URLFilterRules</key>
+  <array>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>avac.ups.edu.ec/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>localhost:8080/*</string>
+    </dict>
+     <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>localhost:3000/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>localhost:8081/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>127.0.0.1:3000/*</string>
+    </dict>
+      <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>127.0.0.1:8080/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>127.0.0.1:8081/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>github.com/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>pablot18.github.io/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>githubusercontent.com/*</string>
+    </dict>
+    <dict>
+      <key>active</key><true/>
+      <key>regex</key><false/>
+      <key>action</key><integer>1</integer>
+      <key>expression</key><string>githubassets.com/*</string>
+    </dict>
+  </array>
+
+
+    <!-- Permitir el portapapeles del sistema -->
+  <key>clipboardPolicy</key>
+  <integer>0</integer>
+
+  <key>allowQuit</key>
+  <true/>
+
+  <key>hashedQuitPassword</key>
+  <string>adef5167a1b90c35d881cc910f580fccfa81e8250501e67f6af5c75248226999</string>
+
+  <key>allowSwitchToApplications</key>
+  <false/>
+
+  <key>enableAltTab</key>
+  <false/>
+
+  <key>enablePrintScreen</key>
+  <false/>
+
+  <key>allowDownloads</key>
+  <false/>
+
+  <key>allowUploads</key>
+  <true/>
+
+  <key>removeBrowserProfile</key>
+  <true/>
+
+  <key>removeLocalStorage</key>
+  <false/>
+
+  <key>examSessionClearCookiesOnEnd</key>
+  <true/>
+
+  <key>examSessionClearCookiesOnStart</key>
+  <false/>
+</dict>
+</plist>

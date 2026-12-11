@@ -6,177 +6,197 @@
 
 **Autor:** Ing. Pablo Torres, Mgtr.  
 **Unidad:** 3. Programación concurrente  
-**Proyecto de trabajo:** CampusMonitor
+**Proyecto de trabajo:** Recepción simulada de mediciones
 
- · [Presentación editable](presentacion.pptx)
+[Inicio del curso](../../../README.md) · [Presentación editable](presentacion.pptx)
 
 ---
 
-## 1. Conceptos y ejemplos
+<a id="indice"></a>
 
-### Contexto
+## Índice
 
-Una recepción simulada debe comenzar, producir lecturas y detenerse cuando el usuario lo solicite. Runnable define el trabajo y Thread controla una ejecución concreta de ese trabajo.
+1. [Propósito](#proposito)
+2. [Conceptos](#conceptos)
+   1. [Runnable y Thread](#runnable-thread)
+   2. [Estados del hilo](#estados-hilo)
+   3. [Espera con join](#espera-join)
+   4. [Interrupción cooperativa](#interrupcion-cooperativa)
+   5. [Coordinación explícita](#coordinacion-explicita)
+3. [Problema de aplicación](#problema-aplicacion)
+4. [Guía de solución en Java](#guia-java)
+5. [Análisis](#analisis)
+6. [Lo esencial](#lo-esencial)
+7. [Referencias](#referencias)
 
-### Antes de empezar
+---
 
-Recupera el avance de [3.1](../../3.1-fundamentos/material.md). Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.
+<a id="proposito"></a>
 
-<a id="concepto-1"></a>
+## 1. Propósito
 
-### 1.1. Runnable y ciclo de vida
+Crear, iniciar y detener una tarea ejecutada en un hilo. El foco está en distinguir el trabajo de su mecanismo de ejecución, comprender el ciclo de vida y solicitar una cancelación cooperativa.
 
-Runnable declara run() y no devuelve un resultado. Thread asocia una ejecución a una tarea. Llamar start inicia un nuevo hilo y provoca la ejecución de run en ese hilo. Llamar run directamente es una llamada ordinaria en el hilo actual. Un objeto Thread solo puede iniciarse una vez.
+<a id="conceptos"></a>
 
-Los estados de Thread.State son NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING y TERMINATED. RUNNABLE abarca ejecución o disponibilidad para ejecutarse, no garantiza uso de CPU en ese instante. BLOCKED se refiere a espera para entrar a un monitor synchronized. No todas las esperas de E/S o de locks se reflejan como BLOCKED.
+## 2. Conceptos
 
-<a id="concepto-2"></a>
+<a id="runnable-thread"></a>
 
-### 1.2. Unión con join
+### 2.1. Runnable y Thread
 
-join permite esperar a que otro hilo termine. Si retorna normalmente tras la terminación, las acciones del hilo terminado ocurren antes de las posteriores del hilo que hizo join. Esto permite leer sus resultados publicados siguiendo el contrato. Una unión con plazo puede retornar sin que el hilo haya terminado, por lo que se comprueba isAlive.
+`Runnable` es una interfaz funcional que describe un trabajo mediante `run()`. No crea un hilo, no inicia la ejecución concurrente y no devuelve un resultado. Su propósito es separar qué trabajo debe realizarse de quién lo ejecuta.
 
-No hagas join sobre una tarea larga dentro del hilo de interfaz. Esa espera bloquearía los eventos y repintados. La dependencia entre tareas debe estar clara: si A espera a B y B espera a A, ninguna terminará. Evita dependencias circulares de terminación.
+`Thread` es una clase que representa una ruta de ejecución. Puede asociarse a un `Runnable` y comenzar con `start()`. Al llamar `start()`, la JVM programa el hilo y ejecuta su tarea en ese hilo. Invocar `run()` directamente es una llamada ordinaria que se realiza en el hilo actual.
 
-<a id="concepto-3"></a>
+Un mismo objeto `Thread` solo puede iniciarse una vez. Para volver a ejecutar el trabajo, se crea otro `Thread` o se entrega una nueva tarea a un ejecutor.
 
-### 1.3. Interrupción cooperativa
+<a id="estados-hilo"></a>
 
-interrupt solicita interrupción. No detiene arbitrariamente el código ni deshace operaciones. Una tarea debe consultar su estado de interrupción o usar operaciones que respondan a ella. sleep, wait y join pueden lanzar InterruptedException. Al lanzarla, normalmente se limpia el estado de interrupción.
+### 2.2. Estados del hilo
 
-Si un método no puede propagar la excepción, una respuesta habitual es restaurar el estado con Thread.currentThread().interrupt() y salir. No captures la excepción para continuar indefinidamente. No uses stop, suspend ni resume. Para E/S que no responde a interrupción, la cancelación puede requerir cerrar el recurso y diseñar un tiempo máximo de espera.
+| Estado | Significado práctico |
+|---|---|
+| `NEW` | El hilo fue creado, pero todavía no se inició |
+| `RUNNABLE` | Está ejecutándose o puede ser programado para ejecutarse |
+| `BLOCKED` | Espera entrar a un monitor protegido con `synchronized` |
+| `WAITING` | Espera indefinidamente una acción de otro hilo |
+| `TIMED_WAITING` | Espera una acción o plazo limitado, por ejemplo durante `sleep()` |
+| `TERMINATED` | Su ejecución terminó |
 
-<a id="concepto-4"></a>
+`RUNNABLE` no significa necesariamente que el hilo use la CPU en ese instante. Los estados describen lo que la JVM observa del ciclo de vida; no son un registro completo de cada causa de espera del sistema operativo.
 
-### 1.4. Coordinación sin esperar por azar
+<a id="espera-join"></a>
 
-CountDownLatch permite señalar que una fase comenzó. En la demostración evita interrumpir antes de que la tarea haya comunicado su arranque. El orden de impresión de otros mensajes podría variar, pero se garantiza que el hilo termina antes del mensaje final.
+### 2.3. Espera con join
 
-La cancelación debe liberar recursos en finally o try-with-resources. Piensa qué ocurre con una lectura a medio procesar: se descarta, se reintenta o se guarda como pendiente. El contador de lecturas no debería incrementarse antes de que la operación correspondiente concluya correctamente.
+`join()` espera a que otro hilo termine. La variante con plazo puede regresar aunque el hilo siga activo; se revisa `isAlive()` para distinguirlo. Si el hilo terminó antes de que `join()` retorne, el hilo que esperaba puede continuar y consultar resultados producidos por el hilo terminado.
+
+No bloquees el hilo de una interfaz gráfica con `join()` sobre una tarea larga. La ventana dejaría de responder. También evita dependencias circulares: si dos hilos se esperan mutuamente, ninguno podrá completar.
+
+<a id="interrupcion-cooperativa"></a>
+
+### 2.4. Interrupción cooperativa
+
+`interrupt()` envía una solicitud de interrupción. No mata el hilo ni revierte las acciones realizadas. La tarea debe observar y atender la solicitud. Métodos como `sleep()`, `wait()` y `join()` responden lanzando `InterruptedException` si el hilo se interrumpe mientras espera.
+
+Al lanzar esa excepción, el estado de interrupción se limpia. Si el método no propaga la excepción, normalmente debe restaurar la señal con `Thread.currentThread().interrupt()` y terminar el trabajo actual. Capturarla y continuar como si nada puede impedir la cancelación.
+
+Los recursos deben cerrarse ante una salida normal o una interrupción. Utiliza `finally` o `try-with-resources`. No uses `stop()`, `suspend()` ni `resume()` para controlar un hilo.
+
+<a id="coordinacion-explicita"></a>
+
+### 2.5. Coordinación explícita
+
+`CountDownLatch` permite comunicar que una etapa comenzó. El hilo coordinador puede esperar esa señal antes de solicitar la cancelación. Así no se depende de una demora calculada con `sleep()`.
+
+La tarea también debe definir qué ocurre con una medición procesada parcialmente: se descarta, se reintenta o queda pendiente. El contador de trabajos completados se actualiza solo cuando la operación concluye correctamente.
 
 ### Mapa de conceptos
 
-![Resumen visual](assets/guia-visual.svg)
+```mermaid
+flowchart TD
+    R[Runnable describe el trabajo] --> T[Thread representa la ejecución]
+    T --> S[start inicia el hilo]
+    S --> W[La tarea atiende interrupt]
+    W --> J[join espera la terminación]
+    J --> F[Verificar estado y resultado]
+```
+
+El flujo separa responsabilidades: la tarea define qué hacer; el hilo determina dónde se ejecuta; la interrupción comunica una solicitud; `join()` permite al coordinador esperar y verificar el resultado.
+
+[Volver al índice](#indice)
 
 ---
 
-<a id="demostracion"></a>
+<a id="problema-aplicacion"></a>
 
-## 2. Demostración guiada
+## 3. Problema de aplicación: detener una recepción simulada
 
-### 2.1. Problema y contrato
+Una recepción periódica debe iniciar, simular nuevas mediciones y detenerse cuando el programa lo solicite. La tarea debe confirmar que comenzó, permanecer en una espera que responda a interrupciones, cerrar ordenadamente y terminar dentro de un plazo.
 
-Una recepción simulada debe comenzar, producir lecturas y detenerse cuando el usuario lo solicite. Runnable define el trabajo y Thread controla una ejecución concreta de ese trabajo.
+El ejemplo crea un `Runnable` con la lógica de recepción y lo asocia a un hilo de plataforma. El programa observa el estado `NEW`, inicia el hilo, espera la señal de arranque, solicita la interrupción y usa una unión limitada para comprobar la terminación.
 
-La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.
+No se agrega un patrón de diseño. `Runnable`, `Thread` y `CountDownLatch` son las abstracciones necesarias para enseñar directamente la tarea, su ejecución y su cancelación. Un patrón GoF añadiría capas sin aclarar estos conceptos.
 
-**Archivo completo:** [HilosDemo.java](ejemplos/HilosDemo.java).
+[Volver al índice](#indice)
 
-```java
-package edu.ups.pap.u03;
-import java.util.concurrent.CountDownLatch;
-public class HilosDemo {
-    public static void main(String[] args) throws InterruptedException {
-        CountDownLatch iniciado = new CountDownLatch(1);
-        Runnable recibir = () -> {
-            try {
-                System.out.println("Receptor iniciado");
-                iniciado.countDown();
-                while (!Thread.currentThread().isInterrupted()) Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } finally { System.out.println("Receptor cerrado"); }
-        };
-        Thread hilo = Thread.ofPlatform().name("receptor").unstarted(recibir);
-        System.out.println(hilo.getState());
-        hilo.start();
-        iniciado.await();
-        hilo.interrupt();
-        hilo.join(2000);
-        if (hilo.isAlive()) throw new IllegalStateException("No terminó a tiempo");
-        System.out.println(hilo.getState());
-    }
-}
-```
+---
 
-### 2.2. Ejecución
+<a id="guia-java"></a>
 
-Desde la raíz de este repositorio, con JDK 25:
+## 4. Guía de solución en Java
+
+**Código completo de referencia:** [HilosDemo.java](ejemplos/HilosDemo.java).
+
+### 4.1. Describir la tarea
+
+La variable `recibir` tiene tipo `Runnable`, una interfaz funcional cuyo método `run()` contiene la tarea. La expresión lambda proporciona ese cuerpo: anuncia el inicio y ejecuta el ciclo de espera. Aquí se describe el trabajo; todavía no se está ejecutando en un hilo independiente.
+
+`CountDownLatch iniciado = new CountDownLatch(1)` prepara una señal con una cuenta pendiente. Cuando `recibir` llama a `iniciado.countDown()`, comunica que comenzó. El hilo que ejecuta `main` puede esperar con `iniciado.await()` y así coordinarse con el trabajador sin calcular una demora arbitraria.
+
+`CountDownLatch iniciado = new CountDownLatch(1)` crea una señal que falta por contar. Cuando la tarea llama a `iniciado.countDown()`, informa que ya arrancó. El hilo principal espera con `iniciado.await()` antes de solicitar la cancelación.
+
+### 4.2. Representar e iniciar el hilo
+
+`Thread.ofPlatform().name("receptor").unstarted(recibir)` crea un objeto de la clase `Thread`, le asigna el nombre y asocia el `Runnable`. `Thread` representa la ruta de ejecución; `Runnable` describe el trabajo que esa ruta ejecutará. El método `unstarted()` deja el hilo creado, pero todavía sin ejecutar; por eso `getState()` informa `NEW`.
+
+La llamada `hilo.start()` inicia el hilo. La JVM programa la ejecución del `Runnable` en una ruta independiente. En este programa, `main` es el hilo principal: crea y configura el trabajador, lo inicia y luego espera su señal de arranque. Si el programa llamara a `recibir.run()` en vez de `start()`, ejecutaría el cuerpo en el hilo principal y no habría concurrencia.
+
+### 4.3. Atender la interrupción
+
+El bucle consulta `Thread.currentThread().isInterrupted()`. Mientras no haya una solicitud de cancelación, `Thread.sleep(1000)` representa una espera por la siguiente medición. La pausa es una simulación; la coordinación real se obtiene con el latch y la interrupción.
+
+Cuando el hilo principal llama a `hilo.interrupt()`, el `sleep()` responde con `InterruptedException`. Como la excepción limpia el indicador, el `catch` lo restaura con `Thread.currentThread().interrupt()`. Luego la tarea abandona el bucle. El bloque `finally` informa el cierre y es el lugar para liberar recursos en una implementación real.
+
+### 4.4. Esperar y confirmar la terminación
+
+Después de enviar la interrupción, `hilo.join(2000)` espera como máximo dos segundos. El plazo evita una espera indefinida, pero por sí solo no demuestra que el hilo terminó. `hilo.isAlive()` realiza esa comprobación; si aún está activo, el ejemplo informa un error. Si ya terminó, `getState()` muestra `TERMINATED`.
+
+La salida esperada es `NEW`, el mensaje de inicio, el mensaje de cierre y `TERMINATED`. El orden de ejecución está coordinado: el latch asegura el inicio antes de la interrupción y `join()` asegura la terminación antes del estado final.
+
+Ejecución desde la raíz del repositorio con JDK 21 o superior:
 
 ```bash
 java 03/3.2-hilos-ejecutables/01-hilos-runnable/ejemplos/HilosDemo.java
 ```
 
-Con el proyecto Gradle de demostraciones:
-
-```bash
-cd demostraciones
-./gradlew runDemo -Pdemo=3.2a
-```
-
-En Windows usa `gradlew.bat`. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.
-
-### 2.3. Resultado y lectura de la ejecución
-
-```text
-NEW
-Receptor iniciado
-Receptor cerrado
-TERMINATED
-```
-
-1. Identifica los datos iniciales y las precondiciones que la demostración valida.
-2. Sigue las llamadas desde `main` o `loop` y relaciona las operaciones con los conceptos de la sección 1.
-3. Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.
-4. Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.
+[Volver al índice](#indice)
 
 ---
 
-<a id="pc"></a>
+<a id="analisis"></a>
 
-## 3. PC3.2a · Práctica de clase
+## 5. Análisis
 
-### 3.1. Ampliación del proyecto
+1. ¿Qué diferencia hay entre llamar `recibir.run()` e iniciar `hilo.start()`?
+2. ¿Qué evita `CountDownLatch` en esta demostración?
+3. ¿Por qué `isInterrupted()` no se comporta igual que `Thread.interrupted()`?
+4. ¿Qué informa `isAlive()` después de un `join()` con plazo?
+5. ¿Qué debe ocurrir con los recursos si el hilo recibe una interrupción mientras procesa una medición?
 
-Esta actividad se resuelve en tu repositorio `icc-pap-campusmonitor-apellido`. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.
+[Volver al índice](#indice)
 
-1. Agrega un receptor simulado que produzca una lectura periódica hasta recibir una solicitud de cancelación. Separa Runnable del código de consola.
-2. Usa una señal de arranque y cancelación cooperativa. Espera su terminación con un plazo y comprueba que realmente finalizó.
-3. Conserva un conteo de lecturas completadas y documenta el comportamiento de una cancelación mientras la tarea espera.
+---
 
-### 3.2. Comprobación y evidencia
+<a id="lo-esencial"></a>
 
-Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.
+## 6. Lo esencial
 
-| Caso que debes revisar | Comportamiento requerido |
-|---|---|
-| Inicio y cancelación | Termina y libera recursos |
-| Llamar run directamente | Se ejecuta en el hilo llamador |
-| Segundo start en el mismo Thread | Uso inválido del ciclo de vida |
+- `Runnable` describe la tarea; `Thread` representa su ejecución.
+- `start()` inicia un hilo; llamar `run()` directamente no lo hace.
+- `interrupt()` solicita una cancelación que el trabajo debe atender.
+- Una señal explícita coordina mejor que una demora arbitraria.
+- Después de esperar con un plazo, verifica si el hilo terminó realmente.
 
-En `evidencias/PC3.2a.md` agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.
+[Volver al índice](#indice)
 
-### 3.3. Commits de la actividad
+---
 
-```bash
-git status
-git add src evidencias
-git commit -m "feat(pc3.2a): hilos-runnable-estados-e-interrupcion"
-git push
-git log -1 --format=%H
-```
+<a id="referencias"></a>
 
-Ajusta las rutas de `git add` a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.
+## 7. Referencias
 
-### Lo esencial
-
-- Runnable describe la tarea; start inicia otro hilo.
-- join espera la terminación y hace visibles sus resultados.
-- interrupt solicita una cancelación cooperativa.
-- Una señal explícita coordina mejor que un sleep arbitrario.
-
-## Referencias técnicas
-
-- [Concurrencia, Java 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html)
-- [Thread](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html)
-- [SwingWorker](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html)
+- Oracle. [Thread, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html).
+- Oracle. [CountDownLatch, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/CountDownLatch.html).
+- Oracle. [SwingWorker, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html).

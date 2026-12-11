@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="400" viewBox="0 0 1120 400" role="img" aria-labelledby="title desc">
+  <title id="title">Análisis y solución de una condición de carrera</title>
+  <desc id="desc">Dos tareas validan tramas, leen un dato compartido y pueden perder una actualización. Las alternativas son sincronizar la operación o devolver resultados locales para agregarlos.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#365c85"/></marker>
+  </defs>
+  <rect width="1120" height="400" rx="18" fill="#f5f8fc"/>
+  <text x="560" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-weight="700" fill="#173b63">De la trama al resultado concurrente</text>
+  <g font-family="Arial,sans-serif" fill="#173b63" text-anchor="middle">
+    <rect x="40" y="100" width="210" height="80" rx="12" fill="#dceafb" stroke="#4776a8" stroke-width="2"/>
+    <text x="145" y="133" font-size="18" font-weight="700">Tramas de entrada</text><text x="145" y="158" font-size="15">T001;23.5;C · O001;12;PERSONAS</text>
+    <rect x="320" y="100" width="190" height="80" rx="12" fill="#e4f1e5" stroke="#56865d" stroke-width="2"/>
+    <text x="415" y="133" font-size="18" font-weight="700">Validar formato</text><text x="415" y="158" font-size="15">Regex y conversión</text>
+    <rect x="580" y="85" width="210" height="110" rx="12" fill="#fff0d5" stroke="#c58b23" stroke-width="2"/>
+    <text x="685" y="120" font-size="18" font-weight="700">Estado compartido</text><text x="685" y="148" font-size="15">Leer → sumar → escribir</text><text x="685" y="174" font-size="15">Riesgo: actualización perdida</text>
+    <rect x="870" y="65" width="205" height="80" rx="12" fill="#e7e1f7" stroke="#7961a6" stroke-width="2"/>
+    <text x="972" y="98" font-size="18" font-weight="700">Sincronizar</text><text x="972" y="123" font-size="15">Atómico o con bloqueo</text>
+    <rect x="870" y="205" width="205" height="80" rx="12" fill="#e7e1f7" stroke="#7961a6" stroke-width="2"/>
+    <text x="972" y="238" font-size="18" font-weight="700">Reducir estado</text><text x="972" y="263" font-size="15">Resultados locales + suma</text>
+    <rect x="580" y="275" width="210" height="70" rx="12" fill="#d8efe8" stroke="#38866d" stroke-width="2"/>
+    <text x="685" y="305" font-size="18" font-weight="700">Verificar invariante</text><text x="685" y="329" font-size="15">Dos válidas → total 2</text>
+  </g>
+  <g stroke="#365c85" stroke-width="2.5" fill="none" marker-end="url(#arrow)">
+    <path d="M250 140 H315"/><path d="M510 140 H575"/><path d="M790 125 C825 125 830 105 865 105"/><path d="M790 155 C825 155 830 245 865 245"/><path d="M972 145 V199"/><path d="M870 245 C820 245 825 310 795 310"/><path d="M870 105 C820 105 825 310 795 310"/>
+  </g>
+</svg>

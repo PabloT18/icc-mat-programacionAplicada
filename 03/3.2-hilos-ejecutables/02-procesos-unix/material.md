@@ -6,176 +6,195 @@
 
 **Autor:** Ing. Pablo Torres, Mgtr.  
 **Unidad:** 3. Programación concurrente  
-**Proyecto de trabajo:** CampusMonitor
+**Proyecto de trabajo:** Herramienta de diagnóstico
 
- · [Presentación editable](presentacion.pptx)
+[Inicio del curso](../../../README.md) · [Presentación editable](presentacion.pptx)
 
 ---
 
-## 1. Conceptos y ejemplos
+<a id="indice"></a>
 
-### Contexto
+## Índice
 
-El término ejecutable puede referirse a una tarea Runnable o a un programa del sistema operativo. Son conceptos distintos. Este complemento permite lanzar una herramienta de diagnóstico externa desde Java y controlar su salida y duración.
+1. [Propósito](#proposito)
+2. [Conceptos](#conceptos)
+   1. [Proceso, hilo y ejecutable](#proceso-hilo-ejecutable)
+   2. [Comando y argumentos](#comando-argumentos)
+   3. [Flujos y código de terminación](#flujos-codigo-terminacion)
+   4. [Plazos y limpieza](#plazos-limpieza)
+   5. [Portabilidad](#portabilidad)
+3. [Problema de aplicación](#problema-aplicacion)
+4. [Guía de solución en Java](#guia-java)
+5. [Análisis](#analisis)
+6. [Lo esencial](#lo-esencial)
+7. [Referencias](#referencias)
 
-### Antes de empezar
+---
 
-Recupera el avance de [3.2a](../01-hilos-runnable/material.md). Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.
+<a id="proposito"></a>
 
-<a id="concepto-1"></a>
+## 1. Propósito
 
-### 1.1. Proceso, hilo y ejecutable
+Distinguir una tarea Java de un proceso externo y aprender a iniciarlo con argumentos definidos, controlar sus flujos, aplicar un plazo y limpiar los recursos utilizados.
 
-Un proceso dispone de recursos y espacio de direcciones gestionados por el sistema operativo. Un hilo pertenece a un proceso y comparte parte de su memoria con otros hilos del mismo proceso. Un ejecutable externo produce otro proceso; no se convierte en un Runnable por haber sido iniciado desde Java.
+<a id="conceptos"></a>
 
-ProcessBuilder construye una invocación con argumentos separados. Process permite observar terminación, código de salida y flujos. Runnable sigue siendo una interfaz Java para describir trabajo. En el programa analítico, hilos y ejecutables se trabaja principalmente como Thread y Runnable; esta extensión de procesos aclara el vocabulario y muestra una integración útil.
+## 2. Conceptos
 
-<a id="concepto-2"></a>
+<a id="proceso-hilo-ejecutable"></a>
 
-### 1.2. Argumentos y ausencia de shell implícito
+### 2.1. Proceso, hilo y ejecutable
 
-new ProcessBuilder("uname", "-s") pasa dos argumentos al sistema. No interpreta tuberías, comodines ni redirecciones como una shell. Esto reduce problemas de escape. Una cadena única "uname -s" intenta encontrar un programa con ese nombre y normalmente falla.
+Un **proceso** es una instancia de un programa administrada por el sistema operativo. Tiene recursos propios, como memoria y flujos de entrada y salida. Un **hilo** es una ruta de ejecución dentro de un proceso; los hilos de un mismo proceso pueden compartir memoria.
 
-No construyas sh -c con texto de usuarios. Si necesitas funciones de shell, utiliza un script controlado, revisa sus argumentos y limita las herramientas disponibles. La demostración usa únicamente el ejecutable uname y una opción fija. En Windows invoca el propio Java con --version para mantener una alternativa disponible.
+Un **ejecutable** es un programa que el sistema operativo puede iniciar. Al lanzarlo desde Java se crea otro proceso; no se convierte en un objeto `Runnable` ni en un hilo de la JVM.
 
-<a id="concepto-3"></a>
+`Runnable` describe trabajo que ejecutará un hilo Java. `ProcessBuilder` configura la invocación de un programa externo y `Process` representa el proceso que se inició. Son abstracciones de niveles distintos.
 
-### 1.3. Salida, errores y cierre
+<a id="comando-argumentos"></a>
 
-Un proceso tiene stdout, stderr y un código de salida. Si no se consumen sus flujos, puede bloquearse cuando se llenan los buffers. redirectErrorStream(true) combina stderr con stdout, pero pierde la distinción entre ambos canales. La demostración redirige a un archivo temporal para evitar el bloqueo de tuberías sin crear lectores adicionales.
+### 2.2. Comando y argumentos
 
-El código cero suele indicar éxito, según el contrato de la herramienta. Cualquier otro código debe tratarse explícitamente. No interpretes una salida parcial como un resultado válido cuando el proceso no terminó. Al finalizar, cierra flujos o elimina los ficheros temporales que hayas creado.
+`ProcessBuilder` recibe el programa y sus argumentos como elementos separados. Por ejemplo, `new ProcessBuilder("uname", "-s")` ejecuta `uname` con el argumento `-s`.
 
-<a id="concepto-4"></a>
+No se inicia una shell automáticamente. Las tuberías, comodines, redirecciones y variables de entorno de una terminal no se procesan como una shell. Una cadena única como `"uname -s"` se interpreta como el nombre de un ejecutable y normalmente no se encuentra.
 
-### 1.4. Plazos y portabilidad
+Evita construir `sh -c` o `cmd /c` con texto ingresado por una persona. Si se necesita una shell, el comando debe estar controlado y sus argumentos validados para impedir que datos se conviertan en instrucciones.
 
-waitFor con timeout limita la espera, no garantiza que el proceso termine al cumplirse el plazo. La aplicación debe solicitar destroy y, si no basta, destroyForcibly, esperando la terminación posterior. Los procesos hijos requieren una política adicional si una herramienta crea un árbol de procesos.
+<a id="flujos-codigo-terminacion"></a>
 
-Los comandos, rutas y permisos cambian entre plataformas. Para un diagnóstico reproducible registra el sistema operativo y la herramienta. No asumas que /dev/ttyUSB0 o uname existen en todos los equipos. La integración serial de la unidad 5 utilizará una biblioteca y selección explícita del puerto, en lugar de comandos de shell.
+### 2.3. Flujos y código de terminación
+
+El proceso hijo puede escribir en stdout y stderr. Si el proceso padre crea tuberías y no consume esos flujos, sus buffers pueden llenarse y detener al proceso hijo. `redirectErrorStream(true)` combina stderr con stdout; se pierde la distinción entre ambos canales.
+
+El **código de salida** es el valor que el programa devuelve al terminar. El cero suele indicar éxito y otro valor suele indicar error, según el contrato del ejecutable. La salida de texto no demuestra por sí sola que la operación terminó correctamente: primero confirma la terminación y revisa el código.
+
+<a id="plazos-limpieza"></a>
+
+### 2.4. Plazos y limpieza
+
+`waitFor(plazo, unidad)` espera hasta un límite. Si vence el plazo, el método retorna, pero el proceso no se detiene automáticamente. La aplicación puede solicitar `destroy()` y, si continúa activo, `destroyForcibly()`. Después debe esperar su terminación.
+
+Una herramienta también puede iniciar procesos hijos. Finalizar el proceso principal no siempre detiene todo el árbol; la aplicación debe definir cómo identificarlos y terminarlos si corresponde.
+
+Si se usa un archivo temporal para guardar la salida, se elimina en `finally`, tanto si el proceso termina correctamente como si falla. El mismo principio se aplica a flujos y otros recursos del sistema.
+
+<a id="portabilidad"></a>
+
+### 2.5. Portabilidad
+
+Los nombres de comandos, opciones, rutas y permisos dependen del sistema operativo. `uname` está disponible en muchos sistemas Unix, pero no es una instrucción universal. Para que el ejemplo también funcione en Windows, ejecuta la JVM actual con `--version`.
+
+Una herramienta de diagnóstico debe declarar qué comando requiere, detectar la plataforma y reportar errores de inicio o terminación. No asumas rutas de dispositivos como `/dev/ttyUSB0` en todos los equipos.
 
 ### Mapa de conceptos
 
-![Resumen visual](assets/guia-visual.svg)
+```mermaid
+flowchart TD
+    J[Aplicación Java] --> B[ProcessBuilder configura ejecutable y argumentos]
+    B --> P[Process representa al proceso externo]
+    P --> O[Capturar o redirigir salida]
+    P --> W[Esperar con plazo y revisar código]
+    W --> C[Terminar si excede el plazo]
+    O --> F[Limpiar archivos y recursos]
+    C --> F
+```
+
+El mapa resume el ciclo de control desde Java: definir el comando, iniciar el proceso, ocuparse de su salida, verificar cómo terminó y limpiar lo que se creó. `ProcessBuilder` no reemplaza a un ejecutor de tareas Java; inicia un programa administrado por el sistema operativo.
+
+[Volver al índice](#indice)
 
 ---
 
-<a id="demostracion"></a>
+<a id="problema-aplicacion"></a>
 
-## 2. Demostración guiada
+## 3. Problema de aplicación: ejecutar un diagnóstico breve
 
-### 2.1. Problema y contrato
+Una herramienta debe mostrar información básica del sistema durante un diagnóstico. Se desea ejecutar una instrucción conocida, capturar su salida, esperar como máximo tres segundos y reportar si el proceso terminó con error. El ejemplo ejecuta `uname -s` en Linux o macOS y la JVM actual con `--version` en Windows.
 
-El término ejecutable puede referirse a una tarea Runnable o a un programa del sistema operativo. Son conceptos distintos. Este complemento permite lanzar una herramienta de diagnóstico externa desde Java y controlar su salida y duración.
+La solución evita procesar una cadena de shell: el ejecutable y sus argumentos se pasan por separado. La salida estándar y la salida de error se redirigen a un archivo temporal para evitar que el proceso hijo se bloquee al llenar una tubería. La aplicación presenta la salida después de confirmar que el proceso terminó con código cero.
 
-La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.
+No se agrega un patrón GoF. El objetivo es entender directamente el contrato de `ProcessBuilder` y `Process`, controlar el ciclo de vida y limpiar recursos. Un patrón de diseño para lanzar un comando fijo sumaría estructura sin resolver una variación relevante.
 
-**Archivo completo:** [ProcesosDemo.java](ejemplos/ProcesosDemo.java).
+[Volver al índice](#indice)
 
-```java
-package edu.ups.pap.u03;
-import java.io.*;
-import java.nio.file.*;
-import java.util.concurrent.TimeUnit;
-public class ProcesosDemo {
-    public static void main(String[] args) throws IOException, InterruptedException {
-        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
-        String java = Path.of(System.getProperty("java.home"),"bin",windows?"java.exe":"java").toString();
-        ProcessBuilder pb = windows ? new ProcessBuilder(java,"--version") : new ProcessBuilder("uname","-s");
-        Path salida = Files.createTempFile("diagnostico-", ".txt");
-        Process proceso = null;
-        try {
-            proceso = pb.redirectErrorStream(true).redirectOutput(salida.toFile()).start();
-            if (!proceso.waitFor(3,TimeUnit.SECONDS)) {
-                proceso.destroy();
-                if (!proceso.waitFor(1,TimeUnit.SECONDS)) { proceso.destroyForcibly(); proceso.waitFor(); }
-                throw new IOException("Tiempo de diagnóstico agotado");
-            }
-            if (proceso.exitValue()!=0) throw new IOException("Código de salida: "+proceso.exitValue());
-            System.out.print(Files.readString(salida));
-        } finally {
-            if (proceso!=null && proceso.isAlive()) proceso.destroyForcibly();
-            Files.deleteIfExists(salida);
-        }
-    }
-}
-```
+---
 
-### 2.2. Ejecución
+<a id="guia-java"></a>
 
-Desde la raíz de este repositorio, con JDK 25:
+## 4. Guía de solución en Java
+
+**Código completo de referencia:** [ProcesosDemo.java](ejemplos/ProcesosDemo.java).
+
+### 4.1. Determinar el comando
+
+El programa consulta `os.name` para distinguir Windows y calcula la ruta del ejecutable Java a partir de `java.home`. En Windows crea una invocación a Java con `--version`; en Linux o macOS utiliza `uname` con `-s`.
+
+`ProcessBuilder` representa la configuración del proceso externo que se va a iniciar; no es una tarea `Runnable` ni un hilo de la JVM. El nombre del programa y cada argumento son valores separados. No se necesita construir una cadena de terminal ni escapar espacios como si se ejecutara dentro de una shell.
+
+### 4.2. Preparar y redirigir la salida
+
+`Files.createTempFile(...)` crea el destino temporal. `redirectErrorStream(true)` combina stdout y stderr para que ninguno de los dos canales quede sin atender. `redirectOutput(salida.toFile())` hace que el sistema operativo escriba el resultado en el archivo.
+
+Después de configurar las redirecciones, `start()` crea el proceso externo y devuelve un objeto `Process`. Ese objeto permite esperar, consultar su código de salida y solicitar su terminación.
+
+### 4.3. Esperar con un plazo y revisar el resultado
+
+`waitFor(3, TimeUnit.SECONDS)` devuelve `true` si el proceso terminó dentro del plazo. Si devuelve `false`, el programa solicita primero `destroy()`, espera un segundo y usa `destroyForcibly()` si continúa activo. La espera posterior confirma que el proceso forzado terminó.
+
+Si terminó a tiempo, `exitValue()` obtiene el código. Solo se lee y muestra el archivo cuando ese código es cero. Así se distingue entre “el proceso produjo texto” y “el diagnóstico terminó correctamente”.
+
+### 4.4. Cerrar el ciclo de vida
+
+El bloque `finally` se ejecuta tanto al terminar normalmente como ante una excepción. Si el proceso todavía sigue activo, el código solicita su terminación forzada. Luego elimina el archivo temporal con `Files.deleteIfExists(...)`.
+
+Esta estructura deja explícita la responsabilidad de la aplicación: iniciar el proceso, no esperar indefinidamente, interpretar el resultado y limpiar los recursos. El patrón no reemplaza la política necesaria para procesos hijos que la herramienta pudiera crear.
+
+Ejecución desde la raíz del repositorio con JDK 17 o superior:
 
 ```bash
 java 03/3.2-hilos-ejecutables/02-procesos-unix/ejemplos/ProcesosDemo.java
 ```
 
-Con el proyecto Gradle de demostraciones:
+En Linux o macOS, la salida depende de `uname -s`. En Windows, depende de la versión instalada de Java.
 
-```bash
-cd demostraciones
-./gradlew runDemo -Pdemo=3.2b
-```
-
-En Windows usa `gradlew.bat`. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.
-
-### 2.3. Resultado y lectura de la ejecución
-
-```text
-Linux o Darwin en Unix/macOS. En Windows muestra la versión del JDK. La salida concreta depende del sistema operativo.
-```
-
-1. Identifica los datos iniciales y las precondiciones que la demostración valida.
-2. Sigue las llamadas desde `main` o `loop` y relaciona las operaciones con los conceptos de la sección 1.
-3. Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.
-4. Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.
+[Volver al índice](#indice)
 
 ---
 
-<a id="pc"></a>
+<a id="analisis"></a>
 
-## 3. PC3.2b · Práctica de clase
+## 5. Análisis
 
-### 3.1. Ampliación del proyecto
+1. ¿Por qué `new ProcessBuilder("uname -s")` no equivale a `new ProcessBuilder("uname", "-s")`?
+2. ¿Qué riesgo se evita al redirigir los flujos del proceso hijo a un archivo?
+3. ¿Qué diferencia hay entre agotar el plazo de `waitFor()` y terminar el proceso?
+4. ¿Por qué la salida solo se presenta después de revisar el código de terminación?
+5. ¿Qué recursos deben limpiarse si no se puede iniciar el ejecutable?
+6. ¿Por qué `ProcessBuilder` no sustituye a `Thread` ni a `ExecutorService`?
 
-Esta actividad se resuelve en tu repositorio `icc-pap-campusmonitor-apellido`. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.
+[Volver al índice](#indice)
 
-1. Agrega un diagnóstico opcional a CampusMonitor que ejecute una herramienta fija del sistema con argumentos separados.
-2. Aplica un plazo de tres segundos, captura código de salida y evita bloqueos por stdout y stderr.
-3. Documenta una alternativa portable y explica por qué ProcessBuilder no sustituye a Thread ni a ExecutorService.
+---
 
-### 3.2. Comprobación y evidencia
+<a id="lo-esencial"></a>
 
-Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.
+## 6. Lo esencial
 
-| Caso que debes revisar | Comportamiento requerido |
-|---|---|
-| Herramienta disponible | Salida y código correctos |
-| Ejecutable inexistente | IOException controlada |
-| Proceso que excede plazo | Cancelación y limpieza |
+- Un proceso externo y un hilo Java son unidades de ejecución distintas.
+- `ProcessBuilder` recibe el ejecutable y los argumentos por separado; no inicia una shell automáticamente.
+- La salida del proceso debe consumirse o redirigirse.
+- Un plazo no termina por sí solo el proceso.
+- La aplicación debe comprobar el resultado y limpiar archivos y procesos.
 
-En `evidencias/PC3.2b.md` agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.
+[Volver al índice](#indice)
 
-### 3.3. Commits de la actividad
+---
 
-```bash
-git status
-git add src evidencias
-git commit -m "feat(pc3.2b): procesos-y-ejecutables-unix"
-git push
-git log -1 --format=%H
-```
+<a id="referencias"></a>
 
-Ajusta las rutas de `git add` a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.
+## 7. Referencias
 
-### Lo esencial
-
-- Un proceso tiene recursos del sistema operativo.
-- ProcessBuilder recibe argumentos separados.
-- Las salidas sin consumir pueden bloquear.
-- Un timeout requiere una política de terminación.
-
-## Referencias técnicas
-
-- [Concurrencia, Java 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html)
-- [Thread](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html)
-- [SwingWorker](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html)
+- Oracle. [ProcessBuilder, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ProcessBuilder.html).
+- Oracle. [Process, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Process.html).
+- Oracle. [TimeUnit, Java SE 25](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/TimeUnit.html).
