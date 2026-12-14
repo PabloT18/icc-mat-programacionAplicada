@@ -41,136 +41,239 @@
       <h1>Programación Aplicada</h1>
 <h2>3.1. Fundamentos de concurrencia</h2>
 <p><img src="../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
-<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 3. Programación concurrente<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p><a href="../../README.md">Inicio del curso</a> · <a href="presentacion.pptx">Presentación editable</a></p>
+<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 3. Programación concurrente<br><strong>Tema:</strong> 3.1. Fundamentos de concurrencia  </p>
+<p><a href="../../README.md">Inicio del curso</a></p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>La importación de archivos y la recepción de lecturas pueden coincidir con consultas del usuario. CampusMonitor necesita mantener varias actividades en progreso sin asumir un orden de ejecución accidental.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../../02/2.4-textos-ficheros/index.html">2.4</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><img src="assets/analogia.png" alt="Analogía visual de Fundamentos de concurrencia"></p>
-<p>La ilustración sirve como analogía. El contrato técnico se define en el texto y el código.</p>
-<p><a id="concepto-1"></a></p>
-<h3>1.1. Concurrencia y paralelismo</h3>
-<p>Concurrencia significa que varias actividades progresan durante un intervalo. Paralelismo significa que varias operaciones se ejecutan simultáneamente. Un solo núcleo puede intercalar tareas concurrentes y varios núcleos pueden ejecutar tareas en paralelo. Añadir hilos no garantiza una mejora: existen costos de coordinación y límites en CPU, memoria y dispositivos.</p>
-<p>Las tareas que esperan E/S tienen oportunidades distintas de las que consumen CPU. Una importación puede esperar disco o red, mientras una transformación matemática utiliza CPU. Identifica el recurso limitante antes de elegir la estrategia. La interfaz gráfica debe mantenerse disponible aunque una operación tarde.</p>
-<p><a id="concepto-2"></a></p>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
+<p>Propósito: comprender la ejecución concurrente, reconocer errores por estado compartido y aplicar soluciones seguras al mismo problema en Java, Python y TypeScript.</p>
+<ol>
+<li><a href="#conceptos">Conceptos</a><ol>
+<li><a href="#tarea-concurrencia-paralelismo">Tarea, concurrencia y paralelismo</a></li>
+<li><a href="#estado-compartido-condicion-carrera">Estado compartido y condición de carrera</a></li>
+<li><a href="#atomicidad-visibilidad-orden">Atomicidad, visibilidad y orden</a></li>
+<li><a href="#seccion-critica-invariantes">Sección crítica e invariantes</a></li>
+<li><a href="#mapa-conceptos">Mapa de conceptos</a></li>
+</ol>
+</li>
+<li><a href="#problema-aplicacion">Problema y aplicación</a><ol>
+<li><a href="#java-lectura-guiada">Java: lectura guiada</a></li>
+<li><a href="#python-fragmentos-clave">Python: fragmentos clave</a></li>
+<li><a href="#typescript-fragmentos-clave">TypeScript: fragmentos clave</a></li>
+<li><a href="#comparacion">Comparación de las soluciones</a></li>
+</ol>
+</li>
+<li><a href="#analisis">Análisis</a></li>
+<li><a href="#lo-esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
+</ol>
+<hr>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<p><a id="tarea-concurrencia-paralelismo"></a></p>
+<h3>1.1. Tarea, concurrencia y paralelismo</h3>
+<p>Una <strong>tarea</strong> es una unidad de trabajo que puede describirse y ejecutarse, por ejemplo, validar una medición, guardar un archivo o atender una solicitud.</p>
+<p>Hay <strong>concurrencia</strong> cuando varias tareas progresan durante un mismo intervalo. El sistema puede alternarlas: ejecuta una por un momento, la pausa y continúa otra. No exige que las instrucciones ocurran al mismo tiempo.</p>
+<p>Hay <strong>paralelismo</strong> cuando dos o más tareas se ejecutan simultáneamente, por ejemplo, en núcleos distintos. Una aplicación puede ser concurrente y no paralela. El paralelismo es una forma posible de ejecutar trabajo concurrente.</p>
+<p>Imagina una aplicación que recibe una medición mientras consulta un historial. Si la consulta espera una respuesta de disco, el programa puede avanzar con otra tarea. Si ambas operaciones ejecutan instrucciones en núcleos diferentes al mismo tiempo, además hay paralelismo.</p>
+<p><strong>Criterio de diseño:</strong> identifica qué espera cada tarea. La concurrencia ayuda a coordinar esperas y responder a varias actividades; el paralelismo puede reducir el tiempo de trabajo intensivo en CPU. Crear más tareas no garantiza acelerar una operación: también hay costos de planificación, comunicación y coordinación.</p>
+<p><a id="estado-compartido-condicion-carrera"></a></p>
 <h3>1.2. Estado compartido y condición de carrera</h3>
-<p>Una condición de carrera ocurre cuando el resultado depende de un orden no controlado entre operaciones concurrentes. contador++ contiene conceptualmente lectura, suma y escritura. Dos hilos pueden leer el mismo valor y escribir el mismo resultado, perdiendo una actualización.</p>
-<p>La demostración fuerza ese intercalado mediante una barrera. Ambos hilos leen antes de que cualquiera escriba, de modo que el contador ordinario termina en uno. Esto permite estudiar el defecto sin depender de que aparezca por azar. Añadir println o sleep a un programa no corrige su sincronización y puede cambiar el comportamiento observado.</p>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. Atomicidad, visibilidad y orden</h3>
-<p>Atomicidad significa que una operación se observa como una unidad indivisible respecto de otras. Visibilidad determina cuándo un hilo observa las escrituras de otro. Orden se refiere a las relaciones permitidas entre operaciones, incluyendo reordenamientos compatibles con el modelo de memoria.</p>
-<p>volatile proporciona garantías de visibilidad y orden para accesos al campo, pero no vuelve atómico un incremento compuesto. synchronized, las clases atómicas y otras herramientas establecen relaciones de happens-before documentadas. Thread.start y Thread.join también establecen relaciones relevantes. Razona sobre garantías, no sobre lo que normalmente ocurre en tu computadora.</p>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. Diseño con menos estado compartido</h3>
-<p>Una primera opción es asignar cada dato a un único propietario. Otra es usar objetos inmutables y mensajes. Una cola entre productor y consumidor expresa la transferencia de trabajo sin compartir todas las estructuras internas. Cuando sí se comparte estado mutable, identifica la sección crítica y el mecanismo que la protege.</p>
-<p>Una prueba correcta define invariantes: cantidad final de registros, ausencia de duplicados y correspondencia entre recibidos y procesados. El orden exacto de mensajes impresos no suele ser un criterio válido. Repite escenarios para aumentar las posibilidades de encontrar un defecto, pero recuerda que pasar muchas ejecuciones no demuestra ausencia de carreras.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
-<hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>La importación de archivos y la recepción de lecturas pueden coincidir con consultas del usuario. CampusMonitor necesita mantener varias actividades en progreso sin asumir un orden de ejecución accidental.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/CarreraDemo.java">CarreraDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.u03;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
-public class CarreraDemo {
-    static int contador;
-    public static void main(String[] args) throws InterruptedException {
-        CyclicBarrier barrera = new CyclicBarrier(2);
-        AtomicInteger seguro = new AtomicInteger();
-        Runnable tarea = () -&gt; {
-            int anterior = contador;
-            try { barrera.await(); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-            catch (BrokenBarrierException e) { throw new IllegalStateException(e); }
-            contador = anterior + 1;
-            seguro.incrementAndGet();
-        };
-        Thread a = new Thread(tarea), b = new Thread(tarea);
-        a.start(); b.start(); a.join(); b.join();
-        System.out.println(&quot;Sin operación atómica: &quot; + contador);
-        System.out.println(&quot;Con AtomicInteger: &quot; + seguro.get());
-    }
-}
-</code></pre>
-<h3>2.2. Ejecución</h3>
-<p>Desde la raíz de este repositorio, con JDK 25:</p>
-<pre><code class="language-bash">java 03/3.1-fundamentos/ejemplos/CarreraDemo.java
-</code></pre>
-<p>Con el proyecto Gradle de demostraciones:</p>
-<pre><code class="language-bash">cd demostraciones
-./gradlew runDemo -Pdemo=3.1
-</code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">Sin operación atómica: 1
-Con AtomicInteger: 2
-</code></pre>
+<p>El <strong>estado</strong> es la información que un programa conserva y modifica, como un contador, una colección de mediciones o el estado de una conexión. Cuando dos tareas acceden al mismo estado, el resultado puede depender de cómo se intercalen sus operaciones.</p>
+<p>Una <strong>condición de carrera</strong> ocurre cuando el resultado de una operación depende del orden o momento de esos accesos. Por ejemplo, <code>contador = contador + 1</code> parece una sola instrucción, pero conceptualmente incluye:</p>
 <ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
+<li>Leer el valor actual.</li>
+<li>Calcular el valor siguiente.</li>
+<li>Guardar el resultado.</li>
 </ol>
-<hr>
-<p><a id="pc"></a></p>
-<h2>3. PC3.1 · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Identifica en CampusMonitor el catálogo, las listas de lecturas y el resumen que podrían ser compartidos. Documenta sus propietarios.</li>
-<li>Reproduce una actualización perdida con dos tareas y una coordinación determinista. Después corrige el contador con AtomicInteger.</li>
-<li>Define tres invariantes para una importación concurrente y explica cuáles no se garantizan usando solo volatile.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p>Si el contador comienza en <code>0</code> y dos tareas leen ese valor antes de escribir, ambas calculan <code>1</code>. La última escritura deja <code>1</code>, aunque se solicitaron dos incrementos. Se perdió una actualización.</p>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
-<th>Comportamiento requerido</th>
+<th>Intercalado</th>
+<th align="right">Resultado</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Dos incrementos coordinados sin protección</td>
-<td>Se pierde una actualización</td>
+<td>A lee 0 y escribe 1; luego B lee 1 y escribe 2</td>
+<td align="right">2</td>
 </tr>
 <tr>
-<td>Dos incrementos atómicos</td>
-<td>Resultado 2</td>
-</tr>
-<tr>
-<td>volatile y contador++</td>
-<td>La operación compuesta sigue sin ser atómica</td>
+<td>A lee 0; B lee 0; A escribe 1; B escribe 1</td>
+<td align="right">1</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC3.1.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
-<h3>3.3. Commits de la actividad</h3>
-<pre><code class="language-bash">git status
-git add src evidencias
-git commit -m &quot;feat(pc3.1): fundamentos-de-concurrencia&quot;
-git push
-git log -1 --format=%H
-</code></pre>
-<p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
+<p>El defecto no aparece necesariamente en todas las ejecuciones. Puede depender de los tiempos o la carga. Agregar <code>sleep()</code> o imprimir mensajes puede cambiar el orden observado, pero no establece una garantía de sincronización.</p>
+<p><a id="atomicidad-visibilidad-orden"></a></p>
+<h3>1.3. Atomicidad, visibilidad y orden</h3>
+<p>Estas propiedades describen garantías diferentes entre tareas que comparten información.</p>
 <ul>
-<li>Concurrencia y paralelismo son conceptos distintos.</li>
-<li>Una carrera puede perder actualizaciones.</li>
-<li>Visibilidad no implica atomicidad.</li>
-<li>Las invariantes son mejores que el orden de println.</li>
+<li><strong>Atomicidad:</strong> una operación se completa como una unidad indivisible. Ninguna tarea observa una parte intermedia. Un incremento atómico evita que dos tareas sobrescriban el resultado de la otra.</li>
+<li><strong>Visibilidad:</strong> una tarea puede observar de forma fiable un valor escrito por otra. Si una tarea solicita detener una recepción y la receptora nunca observa el cambio, podría continuar trabajando.</li>
+<li><strong>Orden:</strong> establece qué operaciones deben ocurrir antes que otras desde el punto de vista de las tareas participantes. Por ejemplo, una tarea prepara los datos antes de señalar que están listos para que otra los lea.</li>
 </ul>
-<h2>Referencias técnicas</h2>
+<p>Una propiedad no reemplaza a las otras. Hacer visible un campo no convierte en atómica la secuencia de leer, sumar y escribir. Tampoco basta con que el resultado “normalmente salga bien”: la solución debe basarse en la garantía documentada del mecanismo utilizado.</p>
+<p><a id="seccion-critica-invariantes"></a></p>
+<h3>1.4. Sección crítica e invariantes</h3>
+<p>Una <strong>sección crítica</strong> es el fragmento que accede a un dato compartido y debe cumplir una regla de coordinación. Para un contador, la sección crítica incluye la lectura, el cálculo y la escritura, no solo la última línea.</p>
+<p>Una <strong>invariante</strong> es una condición que debe cumplirse al finalizar una operación o etapa. Algunos ejemplos son: “se completaron dos operaciones válidas”, “ningún identificador se contó dos veces” y “el total nunca es menor que cero”. Las invariantes permiten comprobar la corrección sin exigir un orden fijo de mensajes.</p>
+<p>Antes de proteger un dato con un bloqueo, considera si puedes evitar compartirlo. Cada tarea puede producir su propio resultado y una tarea coordinadora sumarlos al final. También se pueden usar objetos inmutables, colas de mensajes o una operación atómica para el dato que necesariamente se comparte.</p>
+<p><a id="mapa-conceptos"></a></p>
+<h3>1.5. Mapa de conceptos</h3>
+<pre><code class="language-mermaid">flowchart TD
+    T[Varias tareas progresan] --&gt; C[Concurrencia]
+    C --&gt; P{¿Comparten estado mutable?}
+    P --&gt;|Sí| R[Analizar accesos e invariantes]
+    R --&gt;|Hay riesgo| S[Coordinar o usar operaciones seguras]
+    P --&gt;|No| L[Combinar resultados al finalizar]
+    S --&gt; V[Verificar el resultado esperado]
+    L --&gt; V
+</code></pre>
+<p>El mapa resume una decisión de diseño. Primero identifica las tareas concurrentes; después determina si modifican información común. Si la comparten, define qué operaciones deben coordinarse y qué invariante se comprobará. Si cada tarea puede devolver un resultado independiente, combinarlos al final reduce la necesidad de proteger estado compartido.</p>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="problema-aplicacion"></a></p>
+<h2>2. Problema y aplicación: conteo concurrente de mediciones</h2>
+<p>Un servicio recibe dos cadenas de medición con formato <code>T001;23.5;C</code>. Dos tareas deben validar una cadena y registrar que la operación se procesó. La expresión regular valida el formato; el problema de concurrencia es asegurar que el total refleje las dos operaciones.</p>
+<p>La versión defectuosa comparte un contador y deja que ambas tareas lean antes de actualizarlo. Una barrera coordina la demostración: ninguna escribe hasta que las dos hayan leído el valor inicial. Así se reproduce la actualización perdida de forma controlada.</p>
+<p>La salida esperada es:</p>
+<pre><code class="language-text">Sin protección: 1
+Con AtomicInteger: 2
+</code></pre>
+<p>En Python, la segunda línea indica el contador protegido con <code>Lock</code>. En TypeScript, indica el total obtenido al agregar los resultados locales. Las técnicas cambian, pero la invariante es la misma: dos operaciones válidas deben producir un total de dos.</p>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="aplicacion-conceptos"></a></p>
+<h2>2. Aplicación de los conceptos</h2>
+<p>El mismo problema permite observar cómo cada entorno organiza la ejecución y protege o evita el estado compartido. Relaciona las instrucciones con los conceptos de la sección 1: tareas concurrentes, estado compartido, condición de carrera, sección crítica e invariantes. La explicación guía la lectura del ejemplo completo; no lo reemplaza.</p>
+<p><a id="java-lectura-guiada"></a></p>
+<h3>2.1. Java: lectura guiada</h3>
+<p><strong>Ejemplo completo y comentado:</strong> <a href="ejemplos/ConcurrenciaDemo.java">ConcurrenciaDemo.java</a>.</p>
+<h3>4.1. Qué representan Runnable y Thread</h3>
+<p><code>Runnable</code> es una interfaz funcional de Java que representa una tarea. Su método <code>run()</code> contiene el trabajo que se desea ejecutar; no crea por sí mismo un hilo, no lo inicia y no devuelve un valor.</p>
+<p><code>Thread</code> es la clase que representa una ruta de ejecución independiente. Se puede construir con un <code>Runnable</code> y comenzar con <code>start()</code>. Al llamar <code>start()</code>, la JVM programa el hilo y ejecuta la tarea en él. Si se invoca <code>run()</code> directamente, el método se ejecuta como una llamada ordinaria dentro del hilo actual.</p>
+<p>En <code>main</code>, el programa comienza en el hilo principal de Java. La variable <code>tarea</code> contiene el trabajo que ejecutarán dos instancias diferentes de <code>Thread</code>; cada hilo ejecuta ese trabajo mientras <code>main</code> coordina el experimento. Ambos hilos pueden acceder a los campos compartidos y al contador atómico.</p>
+<p>Sigue esta secuencia al leer el ejemplo: <code>main</code> prepara los datos y la tarea; cada <code>Thread</code> recibe la tarea; <code>start()</code> habilita la ejecución independiente; <code>join()</code> hace que <code>main</code> espere; finalmente, <code>main</code> muestra los resultados. Esa secuencia ubica qué instrucción define el trabajo, cuál lo ejecuta y cuál coordina su finalización.</p>
+<h3>4.2. Reconocer el formato antes de contarlo</h3>
+<p>El patrón se compila una sola vez en <code>TRAMA</code>. <code>Pattern</code> representa la expresión regular reutilizable; <code>TRAMA.matcher(linea).matches()</code> comprueba que toda la cadena cumpla el formato. El método <code>validarTrama()</code> detiene la tarea con una excepción si la entrada no es válida.</p>
+<p>La expresión regular valida la estructura de la cadena, no las reglas del dominio. Por ejemplo, que la cadena tenga el formato esperado no demuestra que el sensor exista o que su medición esté dentro de un rango permitido.</p>
+<h3>4.3. Forzar la actualización perdida</h3>
+<p><code>contadorCompartido</code> es un campo <code>static</code>, así que las dos tareas acceden a la misma variable. La instrucción <code>int anterior = contadorCompartido</code> lee y guarda el valor en una variable local. Esa copia local es importante: después de la barrera cada hilo escribirá con el valor que ya había leído.</p>
+<p><code>CyclicBarrier(2)</code> representa una barrera que requiere la llegada de dos participantes. Cada tarea llama <code>await()</code> después de leer el contador. La primera queda esperando; la segunda llega y libera a ambas. Como las dos lecturas ocurrieron antes de continuar, ambas conservan <code>0</code> y ejecutan <code>contadorCompartido = anterior + 1</code>. El campo termina en <code>1</code>.</p>
+<p>La barrera no corrige el contador. Se utiliza aquí para garantizar el intercalado que permite estudiar el defecto. Si la tarea es interrumpida mientras espera, restaura el estado de interrupción y termina. Si la barrera se rompe, el ejemplo informa el fallo de coordinación.</p>
+<h3>4.4. Corregir el contador</h3>
+<p><code>AtomicInteger</code> encapsula el valor que se actualiza de manera atómica. Cada tarea ejecuta <code>incrementAndGet()</code>, que combina la lectura y la actualización como una operación segura frente a otras llamadas concurrentes. Los dos incrementos producen <code>2</code>.</p>
+<p>El contador ordinario y el atómico se muestran a la vez para contrastar el resultado. Hacer el campo ordinario <code>volatile</code> no resolvería el problema: mejora garantías de visibilidad y orden, pero no convierte <code>leer + sumar + escribir</code> en una sola operación atómica.</p>
+<h3>4.5. Esperar a que los hilos terminen</h3>
+<p><code>primero.start()</code> y <code>segundo.start()</code> solicitan el inicio de cada hilo. A continuación, <code>join()</code> hace que el hilo principal espere la terminación de ambos. Por eso los <code>println</code> finales se ejecutan después de las actualizaciones y pueden mostrar los valores resultantes.</p>
+<p>Ejecución desde la raíz del repositorio con JDK 17 o superior:</p>
+<pre><code class="language-bash">java 03/3.1-fundamentos/ejemplos/ConcurrenciaDemo.java
+</code></pre>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="python-fragmentos-clave"></a></p>
+<h3>2.2. Python: fragmentos clave</h3>
+<p><strong>Ejemplo completo y comentado:</strong> <a href="ejemplos/concurrencia_demo.py">concurrencia_demo.py</a>.</p>
+<p><code>threading.Thread</code> representa cada hilo y recibe la función que realizará el trabajo. <code>main</code> es el flujo inicial del programa; al iniciar los hilos, el programa puede coordinar varias actividades. <code>threading.Barrier(2)</code> permite que ambas tareas lean el valor antes de escribir. La función <code>procesar_trama()</code> conserva esa lectura en <code>anterior</code>; al salir de <code>barrera.wait()</code>, las dos ejecutan la escritura basada en la misma copia. Así se reproduce la actualización perdida.</p>
+<p>Para la versión segura, el bloque <code>with bloqueo</code> encierra la lectura y escritura del contador <code>contador_seguro</code>. <code>threading.Lock</code> permite que solo un hilo entre a esa sección crítica a la vez. El gestor <code>with</code> libera el bloqueo incluso si ocurre un error.</p>
+<pre><code class="language-python">anterior = contador_compartido
+barrera.wait()
+contador_compartido = anterior + 1
+
+with bloqueo:
+    contador_seguro += 1
+</code></pre>
+<p>En el primer bloque, <code>anterior</code> conserva una copia local del contador antes de la barrera; las dos llamadas pueden conservar el mismo valor y sobrescribirse. En el segundo, <code>with bloqueo</code> adquiere el bloqueo antes de leer y lo libera después de actualizar, por lo que toda la operación forma la sección crítica. La demostración enseña el intercalado entre hilos y no depende de asumir que las instrucciones Python se ejecutan en paralelo.</p>
+<p>Ejecución:</p>
+<pre><code class="language-bash">python3 03/3.1-fundamentos/ejemplos/concurrencia_demo.py
+</code></pre>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="typescript-fragmentos-clave"></a></p>
+<h3>2.3. TypeScript: fragmentos clave</h3>
+<p><strong>Ejemplo completo y comentado:</strong> <a href="ejemplos/concurrencia_demo.ts">concurrencia_demo.ts</a>.</p>
+<p>En el entorno habitual de Node.js, las promesas representan operaciones asíncronas coordinadas por el event loop. <code>async</code> permite usar <code>await</code> para suspender una función mientras espera otra operación; la espera cede el control y deja que el entorno atienda otras tareas. En este ejemplo eso produce un intercalado, pero no trabajo simultáneo de CPU en varios hilos. La función <code>procesarTrama()</code> guarda el contador en <code>anterior</code> y cede el control al ejecutar <code>await esperar()</code>. La barrera basada en promesas solo se libera cuando las dos tareas ya hicieron la lectura. Por ello, ambas continúan con la misma copia y escriben <code>1</code>.</p>
+<p>La solución correcta no comparte un segundo contador mutable. Cada llamada valida una medición y devuelve <code>1</code> como resultado local; <code>Promise.all()</code> espera a que las llamadas finalicen y entrega sus resultados en una colección. <code>reduce()</code> combina esas cantidades en el hilo coordinador:</p>
+<pre><code class="language-typescript">const resultados = await Promise.all(
+  tramas.map((trama) =&gt; procesarTrama(trama, esperar))
+);
+const totalAgregado = resultados.reduce((total, cantidad) =&gt; total + cantidad, 0);
+</code></pre>
+<p>En <code>tramas.map(...)</code>, se crea una promesa por medición; <code>await Promise.all(...)</code> espera el conjunto; <code>reduce(...)</code> combina valores independientes sin que las tareas modifiquen un contador común. Las promesas pueden intercalarse, pero este ejemplo no ejecuta JavaScript simultáneamente en varios hilos. El paralelismo de CPU requiere otro mecanismo, como <code>Worker Threads</code>. Si los workers comparten memoria, se necesita una estrategia adicional de sincronización.</p>
+<p>Ejecución con Node.js y <code>tsx</code>:</p>
+<pre><code class="language-bash">npx tsx 03/3.1-fundamentos/ejemplos/concurrencia_demo.ts
+</code></pre>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="comparacion"></a></p>
+<h3>2.4. Comparación de las soluciones</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Java</th>
+<th>Python</th>
+<th>TypeScript en Node.js</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unidad de ejecución del ejemplo</td>
+<td>Hilo con <code>Thread</code></td>
+<td>Hilo con <code>threading.Thread</code></td>
+<td>Tarea asíncrona con promesa</td>
+</tr>
+<tr>
+<td>Coordinación del intercalado</td>
+<td><code>CyclicBarrier</code></td>
+<td><code>threading.Barrier</code></td>
+<td>Barrera basada en promesas</td>
+</tr>
+<tr>
+<td>Corrección del total</td>
+<td><code>AtomicInteger</code></td>
+<td><code>threading.Lock</code></td>
+<td>Resultados locales y agregación posterior</td>
+</tr>
+<tr>
+<td>Qué muestra</td>
+<td>Hilos con memoria compartida</td>
+<td>Carrera controlada entre hilos</td>
+<td>Intercalado asíncrono en el event loop</td>
+</tr>
+</tbody></table></div>
+<p>No traslades nombres de API como si sus garantías fueran idénticas. Identifica si son hilos o tareas asíncronas, si existe memoria compartida y qué garantía hace falta: atomicidad, visibilidad, orden o aislamiento del estado.</p>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="analisis"></a></p>
+<h2>3. Análisis</h2>
+<ol>
+<li>¿Qué valor lee cada tarea antes de llegar a la barrera?</li>
+<li>¿Por qué el contador sin protección termina en <code>1</code> aunque las dos tareas hayan procesado una entrada válida?</li>
+<li>¿Qué parte de la actualización protege <code>AtomicInteger</code> en Java y qué región protege <code>Lock</code> en Python?</li>
+<li>¿Por qué puede existir una carrera lógica en TypeScript aunque el ejemplo no use varios hilos?</li>
+<li>¿Qué invariante permite verificar el total sin depender del orden de impresión?</li>
+<li>¿Cómo cambiaría la solución si cada tarea devolviera una cantidad y el programa principal sumara las respuestas?</li>
+</ol>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="lo-esencial"></a></p>
+<h2>4. Lo esencial</h2>
 <ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrencia, Java 25</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html">Thread</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html">SwingWorker</a></li>
+<li>Concurrencia significa progreso de varias tareas en un mismo intervalo; paralelismo significa ejecución simultánea.</li>
+<li>Una condición de carrera puede hacer que el resultado dependa del intercalado.</li>
+<li>Atomicidad, visibilidad y orden son garantías distintas.</li>
+<li>Coordinar una sección crítica o reducir el estado compartido evita actualizaciones perdidas.</li>
+<li>Las invariantes permiten comprobar la solución sin imponer un orden accidental.</li>
+</ul>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="referencias"></a></p>
+<h2>5. Referencias</h2>
+<ul>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrency Utilities, Java SE 25</a>.</li>
+<li>Python. <a href="https://docs.python.org/3/library/threading.html">Thread-based parallelism</a>.</li>
+<li>Node.js. <a href="https://nodejs.org/api/worker_threads.html">Worker threads</a>.</li>
+<li>TC39. <a href="https://tc39.es/ecma262/">ECMAScript Language Specification</a>.</li>
 </ul>
 
       

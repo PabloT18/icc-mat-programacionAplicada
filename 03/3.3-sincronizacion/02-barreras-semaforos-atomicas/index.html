@@ -42,117 +42,231 @@
 <h2>3.3b. Barreras, semáforos y variables atómicas</h2>
 <p><img src="../../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
 <p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 3. Programación concurrente<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p> · <a href="presentacion.pptx">Presentación editable</a></p>
+<p><a href="../../../README.md">Inicio del curso</a> · <a href="presentacion.pptx">Presentación editable</a></p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>No todas las coordinaciones consisten en bloquear un objeto. CampusMonitor puede limitar conexiones simultáneas, esperar una fase de calibración y contar lecturas completadas con mecanismos distintos.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../01-monitores-locks/index.html">3.3a</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><a id="concepto-1"></a></p>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
+<ol>
+<li><a href="#conceptos">Conceptos</a><ol>
+<li><a href="#semaforo-capacidad">Semáforo y capacidad</a></li>
+<li><a href="#barrera-latch">Barrera reutilizable y señal de finalización</a></li>
+<li><a href="#atomicas-compuestas">Variables atómicas y operaciones compuestas</a></li>
+<li><a href="#coordinacion-combinada">Combinar mecanismos y ordenar esperas</a></li>
+</ol>
+</li>
+<li><a href="#problema-aplicacion">Problema y aplicación</a><ol>
+<li><a href="#java-guia">Java: guía detallada</a></li>
+<li><a href="#python-fragmento">Python: demostración breve</a></li>
+<li><a href="#typescript-fragmento">TypeScript: promesas y workers</a></li>
+<li><a href="#comparacion">Comparación</a></li>
+</ol>
+</li>
+<li><a href="#pc">PC3.3b · Práctica de clase</a></li>
+<li><a href="#lo-esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
+</ol>
+<hr>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<p>CampusMonitor puede limitar cuántas conexiones se procesan al mismo tiempo, esperar que un grupo llegue a una etapa y contar tareas terminadas. Son problemas distintos; cada mecanismo debe tener una responsabilidad precisa.</p>
+<p><a id="semaforo-capacidad"></a></p>
 <h3>1.1. Semáforo y capacidad</h3>
-<p>Semaphore administra permisos. acquire espera un permiso y release lo devuelve. Con dos permisos, hasta dos operaciones pueden entrar simultáneamente a la región controlada. Un semáforo limita capacidad, pero no identifica por sí mismo qué recurso concreto corresponde a cada permiso.</p>
-<p>Libera únicamente permisos realmente adquiridos. Si acquire lanza InterruptedException antes de adquirir, no debes ejecutar un release incondicional que aumente la capacidad. Mantén la liberación en finally dentro del bloque posterior a la adquisición exitosa. Para conexiones reales, un pool suele gestionar tanto capacidad como objetos disponibles.</p>
-<p><a id="concepto-2"></a></p>
+<p><code>Semaphore</code> administra permisos. <code>acquire()</code> obtiene un permiso y puede hacer que el hilo espere si no hay ninguno disponible. <code>release()</code> devuelve el permiso. Con dos permisos, como máximo dos tareas pueden estar dentro de la región limitada.</p>
+<p>El semáforo limita capacidad, pero no representa por sí solo la identidad del recurso. Libera solo permisos que se adquirieron correctamente. Si <code>acquire()</code> lanza <code>InterruptedException</code>, no debe ejecutarse un <code>release()</code> incondicional que aumente la capacidad. Coloca el trabajo protegido dentro de <code>try</code> y devuelve el permiso en <code>finally</code>.</p>
+<p><a id="barrera-latch"></a></p>
 <h3>1.2. Barrera reutilizable y señal de finalización</h3>
-<p>CyclicBarrier reúne un número fijo de participantes al final de una fase. Cuando todos llegan, pueden continuar y la barrera se reutiliza. CountDownLatch comienza con un contador que solo disminuye y permite a otros esperar que llegue a cero. No se reinicia.</p>
-<p>Una barrera puede romperse si un participante falla o se interrumpe. Los demás reciben BrokenBarrierException. No programes una barrera para cuatro tareas en un pool de dos hilos si las dos primeras esperan antes de que las otras puedan arrancar: no habrá suficientes participantes activos. El diseño debe relacionar número de participantes, capacidad del ejecutor y política de fallos.</p>
-<p><a id="concepto-3"></a></p>
+<p><code>CyclicBarrier</code> reúne un número fijo de participantes en un punto de una fase. Cada uno llama a <code>await()</code>; cuando llega el último, los participantes pueden continuar. La barrera puede reutilizarse en otra fase. Si uno falla o se interrumpe durante la espera, puede romperse y los demás reciben <code>BrokenBarrierException</code>.</p>
+<p><code>CountDownLatch</code> sirve para que un hilo espere a que un contador llegue a cero. Cada participante llama a <code>countDown()</code> cuando termina su etapa; el coordinador llama a <code>await()</code>. El latch no se reinicia. No es lo mismo que una barrera: el latch comunica finalización hacia un coordinador y no requiere que los participantes avancen juntos en una fase reutilizable.</p>
+<p>Relaciona la cantidad de participantes con la capacidad del ejecutor. Si una barrera espera cuatro tareas dentro de un pool de dos hilos y las dos primeras ocupan los hilos esperando a las otras, el programa queda detenido: las tareas restantes no pueden empezar.</p>
+<p><a id="atomicas-compuestas"></a></p>
 <h3>1.3. Variables atómicas y operaciones compuestas</h3>
-<p>AtomicInteger ofrece incrementos, comparaciones e intercambios atómicos sobre una variable. compareAndSet actualiza únicamente si el valor actual coincide con el esperado. Las funciones usadas en updateAndGet pueden evaluarse más de una vez, así que no deben tener efectos externos como enviar mensajes.</p>
-<p>Dos campos atómicos no crean una transacción entre ambos. Si una regla requiere actualizar saldo y contador juntos, hace falta otro diseño. LongAdder puede reducir contención en estadísticas, pero su suma no es una instantánea atómica para decisiones de control durante actualizaciones concurrentes. Elige según el contrato que necesitas preservar.</p>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. Coordinación combinada</h3>
-<p>La demostración espera que cuatro tareas estén listas mediante una barrera y luego limita a dos el procesamiento con un semáforo. Un contador atómico registra terminaciones. La barrera se encuentra antes de adquirir el permiso, evitando que tareas retengan los únicos permisos mientras esperan participantes que no pueden entrar.</p>
-<p>Combinar herramientas exige analizar el orden de las esperas. Cada mecanismo debe tener una sola responsabilidad legible. Registra errores y finalización por tarea. Una métrica de completadas no debe incluir tareas canceladas ni fallidas.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
+<p><code>AtomicInteger</code> ofrece operaciones indivisibles sobre un entero, como <code>incrementAndGet()</code> y <code>compareAndSet()</code>. Son útiles para contadores y actualizaciones puntuales sin un lock explícito.</p>
+<p>Una variable atómica no convierte en transacción un conjunto de campos. Si una regla requiere actualizar saldo y contador juntos, hacen falta una sección crítica, un objeto inmutable publicado como unidad o un diseño distinto. Las funciones que se entregan a métodos como <code>updateAndGet</code> pueden evaluarse más de una vez; no deben producir efectos externos como enviar mensajes.</p>
+<p><code>LongAdder</code> puede ayudar con estadísticas de alta contención, pero su suma no debe usarse como una instantánea atómica para decidir una regla de control durante actualizaciones concurrentes.</p>
+<p><a id="coordinacion-combinada"></a></p>
+<h3>1.4. Combinar mecanismos y ordenar esperas</h3>
+<p>Una tarea puede esperar una fase, adquirir un permiso, hacer trabajo y actualizar una métrica. El orden importa. En la demostración, las cuatro tareas esperan en la barrera antes de adquirir uno de los dos permisos. Así ninguna retiene un permiso mientras las demás intentan llegar a la barrera.</p>
+<p>Asegura que cada permiso se devuelva en <code>finally</code>, que las interrupciones se atiendan y que las fallas no se contabilicen como completadas. Un mecanismo coordina una condición concreta; combinar herramientas sin describir el orden puede crear bloqueos o métricas incorrectas.</p>
 <hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>No todas las coordinaciones consisten en bloquear un objeto. CampusMonitor puede limitar conexiones simultáneas, esperar una fase de calibración y contar lecturas completadas con mecanismos distintos.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/CoordinacionDemo.java">CoordinacionDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.u03;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
-public class CoordinacionDemo {
-    public static void main(String[] args) throws InterruptedException {
-        CyclicBarrier listas = new CyclicBarrier(4);
-        Semaphore capacidad = new Semaphore(2);
-        AtomicInteger completas = new AtomicInteger();
-        Thread[] tareas = new Thread[4];
-        for (int i=0;i&lt;tareas.length;i++) {
-            tareas[i] = new Thread(() -&gt; {
-                try {
-                    listas.await();
-                    capacidad.acquire();
-                    try { Thread.sleep(20); completas.incrementAndGet(); }
-                    finally { capacidad.release(); }
-                } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                catch (BrokenBarrierException e) { System.err.println(&quot;Fase cancelada&quot;); }
-            });
-            tareas[i].start();
+<p><a id="problema-aplicacion"></a></p>
+<h2>2. Problema y aplicación: procesar un lote coordinado</h2>
+<p>Cuatro tareas simulan validaciones de CampusMonitor. Deben iniciar una fase juntas, procesar como máximo dos validaciones simultáneamente y contar cuántas terminaron correctamente. La invariante del ejemplo es: al finalizar las cuatro tareas, <code>completas</code> vale cuatro y todos los permisos están disponibles otra vez.</p>
+<p><a id="java-guia"></a></p>
+<h3>2.1. Java: guía detallada</h3>
+<p><strong>Ejemplo completo:</strong> <a href="ejemplos/CoordinacionDemo.java">CoordinacionDemo.java</a>.</p>
+<h4>Crear los mecanismos con sus responsabilidades</h4>
+<pre><code class="language-java">CyclicBarrier listas = new CyclicBarrier(4);
+Semaphore capacidad = new Semaphore(2);
+AtomicInteger completas = new AtomicInteger();
+Thread[] tareas = new Thread[4];
+</code></pre>
+<p><code>listas</code> espera a cuatro participantes en la fase de inicio. <code>capacidad</code> entrega dos permisos, por lo que dos tareas como máximo procesan a la vez. <code>completas</code> cuenta las tareas que terminan correctamente. El arreglo conserva los cuatro hilos para poder esperarlos al final.</p>
+<h4>Crear una tarea por participante</h4>
+<pre><code class="language-java">for (int i = 0; i &lt; tareas.length; i++) {
+    tareas[i] = new Thread(() -&gt; {
+        try {
+            listas.await();
+            capacidad.acquire();
+            try {
+                Thread.sleep(20);
+                completas.incrementAndGet();
+            } finally {
+                capacidad.release();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (BrokenBarrierException e) {
+            System.err.println(&quot;Fase cancelada&quot;);
         }
-        for (Thread t : tareas) t.join();
-        System.out.println(&quot;Completas: &quot; + completas.get());
-        System.out.println(&quot;Permisos: &quot; + capacidad.availablePermits());
-    }
+    });
+    tareas[i].start();
 }
 </code></pre>
-<h3>2.2. Ejecución</h3>
-<p>Desde la raíz de este repositorio, con JDK 25:</p>
+<p>Cada <code>new Thread(...)</code> recibe una tarea, expresada con una lambda. <code>start()</code> inicia ese trabajo en un hilo distinto del hilo principal que ejecuta <code>main</code>.</p>
+<p><code>listas.await()</code> obliga a cada hilo a llegar a la misma fase. Ninguno pasa antes de que lleguen los cuatro. Después, <code>capacidad.acquire()</code> obtiene uno de los dos permisos; si ambos están ocupados, los demás hilos esperan.</p>
+<p>El <code>try</code> interno delimita el tiempo durante el que la tarea posee un permiso. <code>Thread.sleep(20)</code> solo simula trabajo. El incremento ocurre tras ese trabajo, por eso una tarea interrumpida antes no se cuenta como completada. El <code>finally</code> devuelve el permiso aun si la simulación falla.</p>
+<p>El <code>catch</code> de <code>InterruptedException</code> restaura la señal de interrupción, porque recibir la excepción limpia el indicador. El <code>catch</code> de <code>BrokenBarrierException</code> informa que la fase fue cancelada o quedó rota. En una aplicación real, esos casos también deben reflejarse en el resultado del lote.</p>
+<h4>Esperar a los participantes y revisar las invariantes</h4>
+<pre><code class="language-java">for (Thread tarea : tareas) {
+    tarea.join();
+}
+System.out.println(&quot;Completas: &quot; + completas.get());
+System.out.println(&quot;Permisos: &quot; + capacidad.availablePermits());
+</code></pre>
+<p><code>join()</code> hace que <code>main</code> espere cada hilo. Solo cuando el ciclo termina se muestran los resultados. <code>AtomicInteger.get()</code> lee el contador protegido por la operación atómica. <code>availablePermits()</code> permite verificar que los dos permisos se devolvieron.</p>
+<p>La salida esperada es <code>Completas: 4</code> y <code>Permisos: 2</code>. El orden de finalización de los cuatro hilos puede cambiar; las invariantes finales deben mantenerse.</p>
+<p>Ejecución desde la raíz del repositorio, con JDK 25:</p>
 <pre><code class="language-bash">java 03/3.3-sincronizacion/02-barreras-semaforos-atomicas/ejemplos/CoordinacionDemo.java
 </code></pre>
-<p>Con el proyecto Gradle de demostraciones:</p>
+<p>También se puede usar el proyecto Gradle de demostraciones:</p>
 <pre><code class="language-bash">cd demostraciones
 ./gradlew runDemo -Pdemo=3.3b
 </code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">Completas: 4
-Permisos: 2
+<p>En Windows usa <code>gradlew.bat</code>.</p>
+<p><a id="python-fragmento"></a></p>
+<h3>2.2. Python: demostración breve</h3>
+<p><code>threading.Semaphore(2)</code> limita a dos los hilos dentro del trabajo. <code>threading.Barrier(4)</code> reúne cuatro participantes antes de empezar. Para actualizar el contador compartido se usa un <code>Lock</code>.</p>
+<pre><code class="language-python">from threading import Barrier, Lock, Semaphore, Thread
+
+inicio = Barrier(4)
+capacidad = Semaphore(2)
+lock = Lock()
+completas = 0
+
+def procesar():
+    global completas
+    inicio.wait()
+    with capacidad:
+        # Simular la validación
+        with lock:
+            completas += 1
+
+tareas = [Thread(target=procesar) for _ in range(4)]
+for tarea in tareas:
+    tarea.start()
+for tarea in tareas:
+    tarea.join()
+print(completas)
 </code></pre>
-<ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
-</ol>
-<hr>
-<p><a id="pc"></a></p>
-<h2>3. PC3.3b · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Limita a dos las validaciones externas simuladas simultáneas de CampusMonitor utilizando Semaphore.</li>
-<li>Usa CountDownLatch para esperar la finalización de un lote de seis tareas, incluyendo las que fallan. Lleva contadores separados de completadas y fallidas.</li>
-<li>Documenta por qué una barrera requiere suficientes participantes activos y prueba cancelación antes de adquirir un permiso.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p>El <code>with capacidad</code> devuelve el permiso al salir del bloque. El <code>Lock</code> protege la actualización del entero; el semáforo no convierte esa actualización en atómica. <code>join()</code> hace que el hilo principal espere a todos los participantes. Este ejemplo usa <code>Barrier</code> para la fase común; Python no ofrece en <code>threading</code> un <code>CountDownLatch</code> con la misma API de Java, aunque una <code>Event</code> y un contador protegido pueden modelar esa señal.</p>
+<p><a id="typescript-fragmento"></a></p>
+<h3>2.3. TypeScript: promesas y workers</h3>
+<p>En Node.js, una operación asíncrona suele coordinarse con promesas. Este fragmento limita a dos validaciones concurrentes sin crear un semáforo de hilos: dos trabajadores consumen tareas desde un índice compartido en el event loop.</p>
+<pre><code class="language-typescript">const tareas = [validarA, validarB, validarC, validarD];
+const resultados: boolean[] = new Array(tareas.length);
+let siguiente = 0;
+
+async function trabajador(): Promise&lt;void&gt; {
+  while (true) {
+    const indice = siguiente++;
+    if (indice &gt;= tareas.length) return;
+    resultados[indice] = await tareas[indice]();
+  }
+}
+
+await Promise.all([trabajador(), trabajador()]);
+const completas = resultados.filter(Boolean).length;
+</code></pre>
+<p>Cada trabajador toma un índice antes de alcanzar <code>await</code>; el incremento y la lectura de <code>siguiente</code> se ejecutan sin ceder el event loop. <code>Promise.all()</code> espera que ambos terminen. La concurrencia de promesas permite coordinar esperas de entrada/salida; no implica que las validaciones se ejecuten simultáneamente en varios núcleos.</p>
+<p>Para trabajo paralelo con <code>Worker Threads</code>, la memoria ordinaria no se comparte. Un contador basado en memoria compartida requiere <code>SharedArrayBuffer</code> y <code>Atomics</code>, por ejemplo:</p>
+<pre><code class="language-typescript">const contador = new Int32Array(new SharedArrayBuffer(4));
+Atomics.add(contador, 0, 1);
+</code></pre>
+<p><code>Atomics.add</code> actualiza una posición compartida de forma atómica. Este contador no reemplaza una barrera ni administra permisos: cada mecanismo resuelve una condición distinta. Node.js tampoco incluye una <code>CyclicBarrier</code> de uso general en sus APIs básicas; una coordinación por promesas debe definir explícitamente cuántos participantes deben llegar y qué ocurre si alguno falla.</p>
+<p><a id="comparacion"></a></p>
+<h3>2.4. Comparación</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
+<th>Necesidad</th>
+<th>Java</th>
+<th>Python</th>
+<th>TypeScript / Node.js</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Limitar entradas simultáneas</td>
+<td><code>Semaphore</code></td>
+<td><code>threading.Semaphore</code></td>
+<td>Pool de promesas o semáforo asíncrono</td>
+</tr>
+<tr>
+<td>Coordinar una fase de N hilos</td>
+<td><code>CyclicBarrier</code></td>
+<td><code>threading.Barrier</code></td>
+<td>Coordinación explícita con promesas; para workers se requiere diseñar el protocolo</td>
+</tr>
+<tr>
+<td>Señalar finalización</td>
+<td><code>CountDownLatch</code></td>
+<td><code>Event</code> más contador protegido, o <code>join()</code></td>
+<td><code>Promise.all()</code> para esperar un conjunto conocido</td>
+</tr>
+<tr>
+<td>Contador compartido</td>
+<td><code>AtomicInteger</code></td>
+<td>Lock alrededor de la actualización</td>
+<td><code>Atomics</code> con <code>SharedArrayBuffer</code> entre workers; reducción local para promesas</td>
+</tr>
+</tbody></table></div>
+<p>Elige el mecanismo según el contrato. Limitar capacidad, esperar a todos y actualizar un contador son responsabilidades distintas; una sola herramienta no necesariamente cubre las tres.</p>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="pc"></a></p>
+<h2>3. PC3.3b · Práctica de clase</h2>
+<p><a id="ampliacion"></a></p>
+<h3>3.1. Ampliación del proyecto</h3>
+<p>Resuelve la actividad en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior y no reemplaces tu solución con los archivos de demostración.</p>
+<ol>
+<li>Limita a dos las validaciones externas simuladas simultáneas de CampusMonitor utilizando <code>Semaphore</code>.</li>
+<li>Usa <code>CountDownLatch</code> para esperar la finalización de un lote de seis tareas, incluyendo las que fallan. Lleva contadores separados de completadas y fallidas.</li>
+<li>Documenta por qué una barrera requiere suficientes participantes activos y prueba la cancelación antes de adquirir un permiso.</li>
+</ol>
+<p><a id="comprobacion"></a></p>
+<h3>3.2. Comprobación y evidencia</h3>
+<p>Prueba los casos y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Caso</th>
 <th>Comportamiento requerido</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>6 tareas, capacidad 2</td>
-<td>Nunca más de 2 dentro de la región</td>
+<td>Nunca más de 2 tareas dentro de la región</td>
 </tr>
 <tr>
-<td>Fallo de una tarea</td>
-<td>Latch liberado en finally</td>
+<td>Falla de una tarea</td>
+<td>El latch se libera en <code>finally</code> y la falla se contabiliza</td>
 </tr>
 <tr>
-<td>Interrupción durante acquire</td>
+<td>Interrupción durante <code>acquire()</code></td>
 <td>No aumenta el total de permisos</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC3.3b.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
+<p>En <code>evidencias/PC3.3b.md</code> agrega el cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
+<p><a id="commits"></a></p>
 <h3>3.3. Commits de la actividad</h3>
 <pre><code class="language-bash">git status
 git add src evidencias
@@ -161,18 +275,24 @@ git push
 git log -1 --format=%H
 </code></pre>
 <p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
+<p><a id="lo-esencial"></a></p>
+<h2>4. Lo esencial</h2>
 <ul>
-<li>Semaphore limita la capacidad concurrente.</li>
-<li>CyclicBarrier coordina fases; CountDownLatch señala finalización.</li>
-<li>AtomicInteger no crea transacciones entre campos.</li>
-<li>Cada mecanismo protege una condición concreta del sistema.</li>
+<li><code>Semaphore</code> limita capacidad concurrente y requiere devolver solo permisos adquiridos.</li>
+<li><code>CyclicBarrier</code> coordina una fase; <code>CountDownLatch</code> comunica que terminó un conjunto de tareas.</li>
+<li><code>AtomicInteger</code> protege una operación sobre un valor, no una transacción con varios campos.</li>
+<li>El número de participantes y el orden de las esperas determinan si el diseño puede avanzar.</li>
+<li>En TypeScript, promesas coordinan trabajo asíncrono; workers y memoria compartida requieren <code>Atomics</code> cuando comparten datos.</li>
 </ul>
-<h2>Referencias técnicas</h2>
+<p><a id="referencias"></a></p>
+<h2>5. Referencias</h2>
 <ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrencia, Java 25</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html">Thread</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html">SwingWorker</a></li>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrency Utilities, Java SE 25</a>.</li>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/Semaphore.html">Semaphore, Java SE 25</a>.</li>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">CyclicBarrier y CountDownLatch, Java SE 25</a>.</li>
+<li>Python. <a href="https://docs.python.org/3/library/threading.html">threading — Thread-based parallelism</a>.</li>
+<li>Node.js. <a href="https://nodejs.org/api/worker_threads.html">Worker threads</a>.</li>
+<li>MDN. <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Atomics">Atomics</a>.</li>
 </ul>
 
       

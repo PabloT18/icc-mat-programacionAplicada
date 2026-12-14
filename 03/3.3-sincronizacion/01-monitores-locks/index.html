@@ -42,124 +42,225 @@
 <h2>3.3a. Sincronización con monitores y locks</h2>
 <p><img src="../../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
 <p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 3. Programación concurrente<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p> · <a href="presentacion.pptx">Presentación editable</a></p>
+<p><a href="../../../README.md">Inicio del curso</a> · <a href="presentacion.pptx">Presentación editable</a></p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>Varias tareas pueden intentar registrar el mismo identificador o actualizar un resumen. Proteger operaciones individuales no basta si la regla requiere comprobar y modificar como una única operación.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../../3.2-hilos-ejecutables/02-procesos-unix/index.html">3.2b</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><img src="assets/meme.png" alt="Analogía visual de Sincronización con monitores y locks"></p>
-<p><strong>Pausa:</strong> «En una ejecución funcionó» no prueba ausencia de carreras. La comprobación requiere una invariante y un escenario reproducible.</p>
-<p><a id="concepto-1"></a></p>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
+<ol>
+<li><a href="#conceptos">Conceptos</a><ol>
+<li><a href="#seccion-critica-invariante">Sección crítica e invariante</a></li>
+<li><a href="#monitor-synchronized">Monitor y <code>synchronized</code></a></li>
+<li><a href="#reentrantlock-liberacion"><code>ReentrantLock</code> y liberación</a></li>
+<li><a href="#deadlock-orden">Deadlock y orden de adquisición</a></li>
+</ol>
+</li>
+<li><a href="#problema-aplicacion">Problema y aplicación</a><ol>
+<li><a href="#java-guia">Java: guía detallada</a></li>
+<li><a href="#python-fragmento">Python: fragmento esencial</a></li>
+<li><a href="#typescript-fragmento">TypeScript: coordinación en el event loop</a></li>
+<li><a href="#comparacion">Comparación</a></li>
+</ol>
+</li>
+<li><a href="#pc">PC3.3a · Práctica de clase</a></li>
+<li><a href="#lo-esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
+</ol>
+<hr>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<p>Varias tareas pueden intentar registrar el mismo identificador o actualizar un resumen. El reto no consiste solo en proteger una escritura: cuando una regla depende de una comprobación y una modificación, ambas deben ejecutarse como una sola operación lógica.</p>
+<p><a id="seccion-critica-invariante"></a></p>
 <h3>1.1. Sección crítica e invariante</h3>
-<p>Una sección crítica agrupa operaciones que deben observarse de forma indivisible respecto de otros participantes. En una reserva de capacidad, comprobar disponible y descontar deben ejecutarse bajo la misma protección. Sin ello, dos tareas pueden aprobar la misma capacidad restante.</p>
-<p>Define primero la invariante, por ejemplo disponibles &gt;= 0 y reservas + disponibles = capacidadInicial. La protección debe cubrir todos los accesos que participan en ella, incluidas lecturas. Si una parte usa un lock y otra modifica el campo directamente, el protocolo queda incompleto. No expongas referencias mutables que permitan saltarse ese protocolo.</p>
-<p><a id="concepto-2"></a></p>
-<h3>1.2. Métodos y bloques synchronized</h3>
-<p>synchronized utiliza el monitor del objeto indicado. Un método de instancia sincronizado usa this y un método static sincronizado usa el objeto Class. Dos instancias distintas poseen monitores distintos, aunque ejecuten el mismo método.</p>
-<p>Un bloque synchronized permite limitar el alcance y emplear un lock privado final. Al salir del monitor se publican escrituras hacia una adquisición posterior del mismo monitor. Los monitores son reentrantes: un hilo puede volver a entrar al monitor que ya posee. No bloquees sobre cadenas internadas u objetos públicos cuyo uso no controlas.</p>
-<pre><code class="language-java">synchronized (lock) {
-    if (disponibles == 0) return false;
-    disponibles--;
-    return true;
+<p>Una <strong>sección crítica</strong> agrupa operaciones sobre un estado compartido que deben coordinarse. En una reserva de capacidad, comprobar que queda espacio y descontarlo forman una única sección crítica. Si se protege solo el descuento, dos tareas podrían aprobar la misma última plaza.</p>
+<p>Una <strong>invariante</strong> es una regla que debe mantenerse antes y después de las operaciones. Para un registro de sensores puede ser: cada ID aparece una sola vez y el total del catálogo coincide con la cantidad de IDs únicos. La sincronización debe proteger todas las lecturas y escrituras que participan en esa regla. Si un método usa el lock y otro modifica el campo directamente, el protocolo no está completo.</p>
+<p>Antes de agregar un lock, identifica el estado que debe preservar la regla, quién lo lee y quién lo modifica. No devuelvas una colección mutable interna que permita evitar el protocolo.</p>
+<p><a id="monitor-synchronized"></a></p>
+<h3>1.2. Monitor y <code>synchronized</code></h3>
+<p>En Java cada objeto puede actuar como <strong>monitor</strong>. Un hilo que entra en un bloque <code>synchronized (objeto)</code> adquiere el monitor de ese objeto; otro hilo que intente adquirir el mismo monitor debe esperar. Al salir del bloque, incluso por una excepción, el monitor se libera. La salida también establece visibilidad para un hilo que luego adquiera ese mismo monitor.</p>
+<p>Un método de instancia <code>synchronized</code> utiliza como monitor <code>this</code>. Un método <code>static synchronized</code> usa el objeto <code>Class</code> de esa clase. Dos instancias distintas tienen monitores de instancia distintos. Por eso, sincronizar un método no protege automáticamente datos compartidos por varias instancias.</p>
+<p>Un bloque explícito permite proteger solo el fragmento necesario con un lock privado:</p>
+<pre><code class="language-java">private final Object lock = new Object();
+
+boolean registrar(String id) {
+    synchronized (lock) {
+        if (ids.contains(id)) return false;
+        ids.add(id);
+        return true;
+    }
 }
 </code></pre>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. ReentrantLock y liberación garantizada</h3>
-<p>ReentrantLock ofrece operaciones como tryLock, adquisición con plazo o lockInterruptibly. unlock debe ir en finally después de una adquisición exitosa. Una excepción no debe dejar el recurso bloqueado. El lock no protege por su mera existencia: todos los participantes deben utilizarlo para el mismo estado.</p>
-<p>La equidad puede reducir algunos escenarios de espera desigual, pero no garantiza un rendimiento mayor. No mantengas un lock mientras realizas E/S lenta si puedes separar la preparación y la publicación de resultados. Cuanto más larga la sección crítica, más tareas esperan sin hacer trabajo útil.</p>
-<p><a id="concepto-4"></a></p>
+<p>La comprobación y la inserción están dentro del mismo bloque. No uses como lock una cadena internada, <code>this</code> público u otro objeto cuyo uso no controles. Los monitores son reentrantes: el mismo hilo puede adquirir de nuevo el monitor que ya posee.</p>
+<p><a id="reentrantlock-liberacion"></a></p>
+<h3>1.3. <code>ReentrantLock</code> y liberación garantizada</h3>
+<p><code>ReentrantLock</code> ofrece un lock explícito con operaciones como <code>tryLock()</code>, adquisición con plazo y <code>lockInterruptibly()</code>. Permite decidir cómo responder si el recurso no está disponible o si el hilo es interrumpido mientras espera.</p>
+<p>La regla de uso es adquirir primero y liberar en <code>finally</code>:</p>
+<pre><code class="language-java">lock.lock();
+try {
+    // Comprobación y modificación protegidas como una unidad
+} finally {
+    lock.unlock();
+}
+</code></pre>
+<p>El <code>finally</code> garantiza la liberación al terminar normalmente o al lanzarse una excepción. Si se usa <code>tryLock()</code>, solo se debe llamar a <code>unlock()</code> cuando la adquisición haya tenido éxito. El lock no protege por existir: todos los métodos que comparten el estado deben respetar el mismo lock.</p>
+<p>La equidad puede cambiar el orden de espera, pero no garantiza más rendimiento. Mantén breve la sección crítica y evita hacer operaciones lentas de entrada/salida mientras el lock está retenido.</p>
+<p><a id="deadlock-orden"></a></p>
 <h3>1.4. Deadlock y orden de adquisición</h3>
-<p>Un deadlock puede aparecer cuando varias tareas esperan recursos retenidos por las demás. Un orden global de adquisición reduce ciclos: por ejemplo, ordenar las cuentas o sensores por ID y bloquear siempre en ese orden. Timeouts permiten detectar una espera prolongada, pero no reparan automáticamente un diseño inconsistente.</p>
-<p>La demostración protege un registro de IDs con un monitor. Dos tareas intentan insertar el mismo ID y exactamente una tiene éxito. La salida del ganador no es determinista. La invariante relevante es que el catálogo contiene un solo registro y el contador de éxitos vale uno.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
+<p>Un <strong>deadlock</strong> ocurre cuando varias tareas esperan recursos retenidos entre sí y ninguna puede continuar. Una prevención práctica consiste en establecer un orden global para adquirir varios locks. Por ejemplo, al bloquear dos sensores, adquirir primero el lock del ID menor y luego el del ID mayor en todos los caminos del programa.</p>
+<p>Un timeout puede ayudar a detectar una espera prolongada, pero no vuelve correcto un protocolo inconsistente. También conviene reducir la cantidad de locks y la duración de cada sección crítica.</p>
 <hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>Varias tareas pueden intentar registrar el mismo identificador o actualizar un resumen. Proteger operaciones individuales no basta si la regla requiere comprobar y modificar como una única operación.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/MonitoresDemo.java">MonitoresDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.u03;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
-public class MonitoresDemo {
-    static final class Registro {
-        private final Object lock = new Object();
-        private final Set&lt;String&gt; ids = new HashSet&lt;&gt;();
-        boolean registrar(String id) {
-            synchronized (lock) {
-                if (ids.contains(id)) return false;
-                ids.add(id); return true;
-            }
-        }
-        int cantidad() { synchronized(lock) { return ids.size(); } }
-    }
-    public static void main(String[] args) throws InterruptedException {
-        Registro registro = new Registro();
-        AtomicInteger exitos = new AtomicInteger();
-        Runnable insertar = () -&gt; { if (registro.registrar(&quot;S01&quot;)) exitos.incrementAndGet(); };
-        Thread a = new Thread(insertar), b = new Thread(insertar);
-        a.start(); b.start(); a.join(); b.join();
-        System.out.println(&quot;Registros: &quot; + registro.cantidad());
-        System.out.println(&quot;Inserciones exitosas: &quot; + exitos.get());
+<p><a id="problema-aplicacion"></a></p>
+<h2>2. Problema y aplicación: registrar IDs sin duplicados</h2>
+<p>Dos tareas intentan registrar el mismo ID <code>S01</code>. La operación debe aceptar exactamente una inserción. La invariante es: el catálogo contiene un único <code>S01</code> y el número de inserciones exitosas es uno. Qué hilo gana depende del planificador; los valores finales no.</p>
+<p><a id="java-guia"></a></p>
+<h3>2.1. Java: guía detallada</h3>
+<p><strong>Ejemplo completo:</strong> <a href="ejemplos/MonitoresDemo.java">MonitoresDemo.java</a>.</p>
+<p>El ejemplo combina un monitor para proteger el catálogo y un <code>AtomicInteger</code> para contar éxitos. Sigue el recorrido desde <code>main</code> hasta el estado final.</p>
+<h4>Definir el estado y su monitor</h4>
+<pre><code class="language-java">private final Object lock = new Object();
+private final Set&lt;String&gt; ids = new HashSet&lt;&gt;();
+</code></pre>
+<p><code>ids</code> guarda los identificadores registrados. <code>lock</code> es un objeto privado y estable que se usa solo para coordinar el acceso a esa colección. Al ser <code>final</code>, la referencia del lock no cambia durante la vida de <code>Registro</code>.</p>
+<h4>Hacer atómica la regla de negocio</h4>
+<pre><code class="language-java">boolean registrar(String id) {
+    synchronized (lock) {
+        if (ids.contains(id)) return false;
+        ids.add(id);
+        return true;
     }
 }
 </code></pre>
-<h3>2.2. Ejecución</h3>
-<p>Desde la raíz de este repositorio, con JDK 25:</p>
+<p><code>registrar</code> adquiere el monitor antes de consultar el conjunto. La llamada <code>contains</code> y la llamada <code>add</code> quedan dentro de la misma sección crítica; otra tarea no puede intercalarse entre comprobar e insertar. Si el ID ya estaba, retorna <code>false</code>. Si no estaba, lo agrega y retorna <code>true</code>. El <code>return</code> tampoco omite la liberación: Java libera el monitor al salir del bloque.</p>
+<p>La consulta de cantidad también usa el mismo protocolo:</p>
+<pre><code class="language-java">int cantidad() {
+    synchronized (lock) { return ids.size(); }
+}
+</code></pre>
+<p>Así la lectura no observa una modificación concurrente sin coordinarse. La colección no se entrega al exterior.</p>
+<h4>Preparar el trabajo concurrente</h4>
+<pre><code class="language-java">Registro registro = new Registro();
+AtomicInteger exitos = new AtomicInteger();
+Runnable insertar = () -&gt; {
+    if (registro.registrar(&quot;S01&quot;)) exitos.incrementAndGet();
+};
+</code></pre>
+<p><code>main</code> se ejecuta inicialmente en el hilo principal de Java. Crea un solo <code>Registro</code>, por lo que ambas tareas comparten el mismo conjunto y el mismo monitor. <code>Runnable</code> describe el trabajo que realizará cada hilo; no inicia un hilo por sí solo. La lambda llama a <code>registrar</code> y aumenta <code>exitos</code> únicamente cuando la inserción fue aceptada. <code>AtomicInteger</code> hace seguro ese incremento concurrente.</p>
+<h4>Iniciar, esperar y comprobar</h4>
+<pre><code class="language-java">Thread a = new Thread(insertar);
+Thread b = new Thread(insertar);
+a.start();
+b.start();
+a.join();
+b.join();
+</code></pre>
+<p>Cada <code>Thread</code> representa una ruta de ejecución para el mismo <code>Runnable</code>. <code>start()</code> solicita a la JVM que ejecute la tarea en ese hilo. Si se llamara <code>insertar.run()</code> directamente, el cuerpo correría como una llamada normal en el hilo actual.</p>
+<p>Después de iniciar ambas tareas, <code>main</code> llega a <code>join()</code>. Cada llamada hace que el hilo principal espere la terminación del trabajador correspondiente. Por eso las consultas finales se hacen cuando los dos intentos ya terminaron.</p>
+<pre><code class="language-java">System.out.println(&quot;Registros: &quot; + registro.cantidad());
+System.out.println(&quot;Inserciones exitosas: &quot; + exitos.get());
+</code></pre>
+<p>La salida esperada es <code>Registros: 1</code> e <code>Inserciones exitosas: 1</code>. No se afirma cuál hilo insertó primero: la invariante, y no el orden de impresión, demuestra la corrección.</p>
+<p>Ejecución desde la raíz del repositorio, con JDK 25:</p>
 <pre><code class="language-bash">java 03/3.3-sincronizacion/01-monitores-locks/ejemplos/MonitoresDemo.java
 </code></pre>
-<p>Con el proyecto Gradle de demostraciones:</p>
+<p>También se puede ejecutar desde el proyecto Gradle de demostraciones:</p>
 <pre><code class="language-bash">cd demostraciones
 ./gradlew runDemo -Pdemo=3.3a
 </code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">Registros: 1
-Inserciones exitosas: 1
+<p>En Windows usa <code>gradlew.bat</code>.</p>
+<p><a id="python-fragmento"></a></p>
+<h3>2.2. Python: fragmento esencial</h3>
+<p>Python ofrece <code>threading.Lock</code> para proteger una sección crítica entre hilos. <code>with</code> adquiere el lock al entrar y lo libera al salir, también si ocurre una excepción.</p>
+<pre><code class="language-python">from threading import Lock
+
+class Registro:
+    def __init__(self):
+        self._lock = Lock()
+        self._ids = set()
+
+    def registrar(self, sensor_id):
+        with self._lock:
+            if sensor_id in self._ids:
+                return False
+            self._ids.add(sensor_id)
+            return True
 </code></pre>
-<ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
-</ol>
-<hr>
-<p><a id="pc"></a></p>
-<h2>3. PC3.3a · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Protege el registro de sensores contra inserciones concurrentes del mismo ID. La comprobación y la inserción deben compartir sección crítica.</li>
-<li>Implementa una segunda versión con ReentrantLock y liberación en finally. Mantén la misma interfaz y casos de prueba.</li>
-<li>Ejecuta cien intentos sobre diez IDs. La cantidad final debe ser diez y ningún método debe exponer la estructura mutable interna.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p>La consulta y la inserción están dentro del mismo <code>with</code>; esa región representa la sección crítica. Las tareas deben usar la misma instancia de <code>Registro</code> para coordinarse sobre el mismo catálogo. El fragmento muestra el protocolo del lock; no incluye la creación y unión de los hilos.</p>
+<p><a id="typescript-fragmento"></a></p>
+<h3>2.3. TypeScript: coordinación en el event loop</h3>
+<p>En un programa Node.js que usa un solo event loop, este fragmento síncrono no cede el control entre la comprobación y la inserción:</p>
+<pre><code class="language-typescript">const ids = new Set&lt;string&gt;();
+
+function registrar(id: string): boolean {
+  if (ids.has(id)) return false;
+  ids.add(id);
+  return true;
+}
+</code></pre>
+<p>En este caso, las llamadas síncronas se ejecutan hasta terminar antes de que el event loop atienda otra tarea. No se está usando un monitor ni un lock. Si la operación se convierte en asíncrona y se intercala un <code>await</code> entre <code>has</code> y <code>add</code>, el estado podría cambiar antes de insertar. Para esa operación asíncrona se debe serializar la sección crítica con una cola/mutex compatible con promesas o mover la regla de unicidad a una operación transaccional de la base de datos.</p>
+<p>Un <code>Set</code> normal no se comparte entre <code>Worker Threads</code>. Si varios workers deben modificar memoria compartida, se diseña el estado con <code>SharedArrayBuffer</code> y <code>Atomics</code>, o se delega la modificación a un único worker coordinador.</p>
+<p><a id="comparacion"></a></p>
+<h3>2.4. Comparación</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
+<th>Entorno</th>
+<th>Mecanismo del ejemplo</th>
+<th>Qué protege o garantiza</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Java</td>
+<td><code>synchronized (lock)</code></td>
+<td>Exclusión mutua y visibilidad al usar el mismo monitor</td>
+</tr>
+<tr>
+<td>Python</td>
+<td><code>threading.Lock</code></td>
+<td>Exclusión mutua entre hilos que adquieren el mismo lock</td>
+</tr>
+<tr>
+<td>TypeScript en Node.js</td>
+<td>Tramo síncrono sin <code>await</code></td>
+<td>Evita intercalado dentro de ese tramo en el event loop; no es un lock</td>
+</tr>
+</tbody></table></div>
+<p>No se debe asumir que una API con nombre parecido ofrece las mismas garantías. Primero identifica si hay hilos que comparten memoria, tareas asíncronas o una operación de base de datos; luego elige el mecanismo que cubra la invariante.</p>
+<p><a href="#indice">Volver al índice</a></p>
+<hr>
+<p><a id="pc"></a></p>
+<h2>3. PC3.3a · Práctica de clase</h2>
+<p><a id="ampliacion"></a></p>
+<h3>3.1. Ampliación del proyecto</h3>
+<p>Resuelve la actividad en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior y no reemplaces tu solución con los archivos de demostración.</p>
+<ol>
+<li>Protege el registro de sensores contra inserciones concurrentes del mismo ID. La comprobación y la inserción deben compartir sección crítica.</li>
+<li>Implementa una segunda versión con <code>ReentrantLock</code> y liberación en <code>finally</code>. Mantén la misma interfaz y los mismos casos de prueba.</li>
+<li>Ejecuta cien intentos sobre diez IDs. La cantidad final debe ser diez y ningún método debe exponer la estructura mutable interna.</li>
+</ol>
+<p><a id="comprobacion"></a></p>
+<h3>3.2. Comprobación y evidencia</h3>
+<p>Prueba los casos y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Caso</th>
 <th>Comportamiento requerido</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>100 intentos sobre 10 IDs</td>
-<td>10 registros</td>
+<td>10 registros únicos</td>
 </tr>
 <tr>
-<td>Excepción dentro de operación</td>
-<td>Lock liberado</td>
+<td>Excepción durante la operación con <code>ReentrantLock</code></td>
+<td>El lock queda liberado</td>
 </tr>
 <tr>
 <td>Consulta durante inserciones</td>
-<td>Estado consistente según contrato</td>
+<td>Estado consistente según el contrato</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC3.3a.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
+<p>En <code>evidencias/PC3.3a.md</code> agrega el cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
+<p><a id="commits"></a></p>
 <h3>3.3. Commits de la actividad</h3>
 <pre><code class="language-bash">git status
 git add src evidencias
@@ -168,18 +269,21 @@ git push
 git log -1 --format=%H
 </code></pre>
 <p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
+<p><a id="lo-esencial"></a></p>
+<h2>4. Lo esencial</h2>
 <ul>
-<li>La sección crítica protege una invariante.</li>
-<li>synchronized usa un monitor concreto.</li>
-<li>unlock debe ejecutarse en finally.</li>
-<li>Un orden de locks ayuda a prevenir deadlocks.</li>
+<li>La sección crítica protege una invariante, no una línea aislada.</li>
+<li><code>synchronized</code> adquiere el monitor del objeto especificado.</li>
+<li>Todos los accesos al estado deben respetar el mismo protocolo.</li>
+<li><code>ReentrantLock.unlock()</code> debe quedar en <code>finally</code> después de adquirir el lock.</li>
+<li>El orden global de adquisición reduce el riesgo de deadlock.</li>
 </ul>
-<h2>Referencias técnicas</h2>
+<p><a id="referencias"></a></p>
+<h2>5. Referencias</h2>
 <ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrencia, Java 25</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html">Thread</a></li>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/javax/swing/SwingWorker.html">SwingWorker</a></li>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html">Concurrency Utilities, Java SE 25</a>.</li>
+<li>Oracle. <a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.1">Object monitors, Java Language Specification</a>.</li>
+<li>Oracle. <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html">ReentrantLock, Java SE 25</a>.</li>
 </ul>
 
       
