@@ -21,12 +21,15 @@ Los códigos RA e IL utilizados en este repositorio son etiquetas internas de tr
 
 | Punto exacto del MD | Aporte al resultado | Indicador | Evidencia observable |
 |---|---|---|---|
-| [1.1. Relaciones, filas y claves](material.md#concepto-1) | RA2: Las claves identifican filas y relacionan las tablas. | IL4.1 | Explica el contrato y predice un caso válido y uno inválido relacionados con relaciones, filas y claves. |
-| [1.2. Tipos y restricciones del dominio](material.md#concepto-2) | RA2: Las restricciones complementan la validación en Java. | IL4.1 | Explica el contrato y predice un caso válido y uno inválido relacionados con tipos y restricciones del dominio. |
-| [1.3. Operaciones SQL y consultas relacionadas](material.md#concepto-3) | RA2: JOIN relaciona datos; ORDER BY define el orden. | IL4.2 | Explica el contrato y predice un caso válido y uno inválido relacionados con operaciones sql y consultas relacionadas. |
-| [1.4. Esquema reproducible y entorno](material.md#concepto-4) | RA2: Un esquema versionado permite reconstruir el entorno. | IL4.2 | Explica el contrato y predice un caso válido y uno inválido relacionados con esquema reproducible y entorno. |
-| [2. Demostración](material.md#demostracion) | RA2: vincula conceptos y ejecución del ejemplo completo. | IL4.2 | Ejecuta RelacionalDemo, interpreta la salida y justifica los casos. |
-| [3. PC4.1](material.md#pc) | RA2: aplica el contenido en una ampliación propia. | IL4.2 | Commit funcional, evidencia reproducible y explicación del cambio. |
+| [1.1. SQL y bases de datos](material.md#sql-intro) | RA2: Reconoce SQL como lenguaje para definir estructuras y operar con datos persistentes. | IL4.1 | Explica qué función cumplen SQL y PostgreSQL en el ejemplo. |
+| [1.2. Bases de datos relacionales y no relacionales](material.md#tipos-bd) | RA2: Distingue los modelos de almacenamiento y justifica el uso de PostgreSQL en el inventario. | IL4.1 | Compara los modelos y relaciona la elección con las necesidades del caso. |
+| [1.3. Operaciones CRUD](material.md#crud) | RA2: Relaciona crear, leer, actualizar y eliminar registros con sus sentencias SQL. | IL4.1 | Identifica la sentencia apropiada y explica el riesgo de modificar o eliminar sin `WHERE`. |
+| [1.4. Tablas, filas y claves](material.md#relaciones) | RA2: Las claves identifican filas y relacionan las tablas. | IL4.1 | Explica el contrato y predice un caso válido y uno inválido relacionados con relaciones, filas y claves. |
+| [1.5. Tipos y restricciones](material.md#restricciones) | RA2: Las restricciones complementan la validación en Java. | IL4.1 | Explica el contrato y predice un caso válido y uno inválido relacionados con tipos y restricciones del dominio. |
+| [1.6. Consultas y modificaciones](material.md#sql) | RA2: JOIN relaciona datos; ORDER BY define el orden. | IL4.2 | Explica el contrato y predice un caso válido y uno inválido relacionados con operaciones SQL y consultas relacionadas. |
+| [1.7. Del esquema a Java](material.md#flujo) | RA2: Un esquema versionado permite reconstruir el entorno. | IL4.2 | Explica el contrato y predice un caso válido y uno inválido relacionados con esquema reproducible y entorno. |
+| [2. Demostración](material.md#ejemplos) | RA2: vincula conceptos y ejecución del ejemplo completo. | IL4.2 | Ejecuta la aplicación, interpreta la salida y justifica los casos. |
+| [3. PC4.1](material.md#practica) | RA2: aplica el contenido en una ampliación propia. | IL4.2 | Commit funcional, evidencia reproducible y explicación del cambio. |
 
 ## Decisiones de secuencia
 

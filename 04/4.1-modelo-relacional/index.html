@@ -40,136 +40,459 @@
   </nav>
       <h1>Programación Aplicada</h1>
 <h2>4.1. Modelo relacional y SQL</h2>
-<p><img src="../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
-<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 4. Conexión a bases de datos<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p><a href="../../README.md">Inicio del curso</a> · <a href="presentacion.pptx">Presentación editable</a></p>
+<p><strong>Autor</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad</strong> 4. Conexión a bases de datos<br><strong>Caso de trabajo</strong> Inventario de una librería</p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>El repositorio en memoria pierde su contenido al cerrar CampusMonitor. Una base relacional permite guardar sensores y lecturas con identidades, relaciones y restricciones que sobreviven a la ejecución.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../../03/3.6-interfaz-grafica/index.html">3.6</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><img src="assets/analogia.png" alt="Analogía visual de Modelo relacional y SQL"></p>
-<p>La ilustración sirve como analogía. El contrato técnico se define en el texto y el código.</p>
-<p><a id="concepto-1"></a></p>
-<h3>1.1. Relaciones, filas y claves</h3>
-<p>Una tabla representa una relación con columnas tipadas y filas. La clave primaria identifica cada fila y no admite valores nulos. Una clave foránea exige que una referencia corresponda a una fila válida de otra tabla, según las reglas configuradas. En CampusMonitor, lectura.sensor_id referencia sensor.id.</p>
-<p>El modelo separa sensores de lecturas para no repetir ubicación y tipo del dispositivo en cada medición. Una clave técnica generada puede identificar la lectura, mientras sensor_id y secuencia pueden formar una restricción única del protocolo. Diseña la identidad según la semántica de duplicados, no solo porque el motor permita autoincremento.</p>
-<p><a id="concepto-2"></a></p>
-<h3>1.2. Tipos y restricciones del dominio</h3>
-<p>Elige tipos que representen el dato y su precisión. INTEGER sirve para cantidades enteras, NUMERIC para decimales exactos y DOUBLE PRECISION para medidas aproximadas. TIMESTAMP WITH TIME ZONE representa un instante con semántica temporal según el motor. En Java, Instant u OffsetDateTime ayudan a evitar la ambigüedad de horarios locales.</p>
-<p>NOT NULL, UNIQUE, CHECK y FOREIGN KEY protegen invariantes incluso si otra aplicación escribe en la base. Una validación en Java ofrece mejores mensajes al usuario, pero no sustituye a la restricción persistente. Evita borrar un sensor con cascada sobre lecturas históricas sin decidir expresamente esa política.</p>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. Operaciones SQL y consultas relacionadas</h3>
-<p>INSERT crea filas, SELECT consulta, UPDATE modifica y DELETE elimina. WHERE restringe las filas afectadas y ORDER BY define el orden de los resultados. Sin ORDER BY no se garantiza un orden estable. JOIN reúne datos relacionados por una condición y no debe confundirse con copiar los datos físicamente.</p>
-<p>Las consultas agregadas como COUNT y AVG resumen grupos. GROUP BY determina las categorías del resumen. Un índice puede favorecer filtros o uniones, pero agrega costo a escrituras y almacenamiento. En la práctica inicial, consulta por sensor y orden temporal, observando primero la corrección del resultado antes de optimizar.</p>
-<pre><code class="language-sql">SELECT s.id, s.ubicacion, COUNT(l.id) AS cantidad
-FROM sensor s LEFT JOIN lectura l ON l.sensor_id = s.id
-GROUP BY s.id, s.ubicacion
-ORDER BY s.id;
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
+<ol>
+<li><a href="#conceptos">Conceptos</a></li>
+<li><a href="#configuracion">Proyecto y configuración paso a paso</a></li>
+<li><a href="#ejemplos">Ejemplos incrementales en Java</a></li>
+<li><a href="#otros">Otros lenguajes</a></li>
+<li><a href="#practica">Práctica de clase</a></li>
+<li><a href="#esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
+</ol>
+<hr>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<p>El inventario de una librería organiza productos y categorías. Cada producto pertenece a una categoría y conserva su precio y existencias. Durante la unidad construiremos un proyecto Java que consulta y modifica estos datos en PostgreSQL.</p>
+<p><a id="sql-intro"></a></p>
+<h3>1.1. SQL y bases de datos</h3>
+<p>Una base de datos almacena información de forma persistente para que una aplicación pueda consultarla y modificarla. SQL (<em>Structured Query Language</em>) es un lenguaje usado para definir estructuras y operar con datos; no es una base de datos ni un lenguaje exclusivo de Java. PostgreSQL es el sistema gestor que ejecuta las sentencias SQL de esta guía.</p>
+<p>Las sentencias SQL tienen distintos propósitos: <code>CREATE TABLE</code> define una tabla, <code>INSERT</code> agrega filas, <code>SELECT</code> consulta datos, <code>UPDATE</code> modifica filas y <code>DELETE</code> las elimina. Más adelante conectaremos Java a PostgreSQL con JDBC para ejecutar estas operaciones.</p>
+<p><a id="tipos-bd"></a></p>
+<h3>1.2. Bases de datos relacionales y no relacionales</h3>
+<p>Una base de datos relacional organiza los datos en tablas con filas y columnas. Las claves y restricciones definen identidades, relaciones y reglas para conservar datos coherentes. PostgreSQL, que usaremos en esta unidad, y MySQL son ejemplos de sistemas relacionales.</p>
+<p>Las bases de datos no relacionales (NoSQL) usan modelos como documentos, pares clave-valor, grafos o familias de columnas. Por ejemplo, MongoDB almacena documentos y Redis ofrece estructuras clave-valor. El modelo puede facilitar ciertos tipos de acceso o datos cambiantes, pero cada sistema tiene sus propias consultas y reglas; NoSQL no significa que no haya estructura ni que siempre sea una mejor opción. Se elige según las consultas, las relaciones y las necesidades de consistencia de la aplicación.</p>
+<p>En este curso usaremos PostgreSQL porque el inventario necesita relacionar productos y categorías, y aplicar restricciones sobre esos datos.</p>
+<p><a id="crud"></a></p>
+<h3>1.3. Operaciones CRUD</h3>
+<p>CRUD nombra las cuatro operaciones básicas sobre los datos: crear (<em>Create</em>), leer (<em>Read</em>), actualizar (<em>Update</em>) y eliminar (<em>Delete</em>). En SQL relacional suelen corresponder a estas sentencias:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Operación</th>
+<th>Sentencia SQL</th>
+<th>Propósito</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Create</td>
+<td><code>INSERT</code></td>
+<td>Agregar una fila</td>
+</tr>
+<tr>
+<td>Read</td>
+<td><code>SELECT</code></td>
+<td>Consultar una o más filas</td>
+</tr>
+<tr>
+<td>Update</td>
+<td><code>UPDATE</code></td>
+<td>Modificar filas existentes</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td><code>DELETE</code></td>
+<td>Eliminar filas</td>
+</tr>
+</tbody></table></div>
+<p>En este acrónimo, <em>Create</em> significa crear registros y se realiza con <code>INSERT</code>; no debe confundirse con <code>CREATE TABLE</code>, que define la estructura. Antes de ejecutar <code>UPDATE</code> o <code>DELETE</code>, revisa la condición <code>WHERE</code>: sin ella, la sentencia puede afectar todas las filas de la tabla.</p>
+<p><a id="relaciones"></a></p>
+<h3>1.4. Tablas, filas y claves</h3>
+<p>Una tabla organiza filas con columnas tipadas. La clave primaria identifica cada fila y no admite valores nulos. Una clave foránea relaciona una columna con una clave de otra tabla. En el inventario, <code>producto.categoria_id</code> referencia <code>categoria.id</code>.</p>
+<p>Separar las categorías evita repetir su nombre en cada producto. Dos productos pueden compartir una categoría. Una categoría también puede existir sin productos.</p>
+<p><a id="restricciones"></a></p>
+<h3>1.5. Tipos y restricciones</h3>
+<p><code>BIGINT</code> almacena identificadores enteros y <code>NUMERIC(10, 2)</code> representa precios decimales exactos. <code>NOT NULL</code> exige un valor, <code>UNIQUE</code> evita duplicados y <code>CHECK</code> verifica una condición sobre la fila. La clave foránea impide asignar una categoría inexistente.</p>
+<p>La validación en Java puede detectar un error antes de enviar la consulta. Las restricciones de PostgreSQL también protegen los datos cuando escribe otro cliente. El esquema del ejemplo conserva los productos relacionados al impedir borrar una categoría que todavía se utiliza.</p>
+<p><a id="sql"></a></p>
+<h3>1.6. Consultas y modificaciones</h3>
+<p><code>WHERE</code> delimita las filas afectadas por una consulta o modificación. <code>ORDER BY</code> establece el orden de salida; sin esa cláusula PostgreSQL no garantiza un orden determinado.</p>
+<p><code>JOIN</code> combina filas mediante una condición. <code>LEFT JOIN</code> conserva las filas de la izquierda aunque no exista una coincidencia. <code>COUNT(p.id)</code> cuenta solo los identificadores no nulos y permite mostrar cero para una categoría vacía.</p>
+<pre><code class="language-sql">SELECT c.nombre, COUNT(p.id) AS cantidad
+FROM categoria c
+LEFT JOIN producto p ON p.categoria_id = c.id
+GROUP BY c.id, c.nombre
+ORDER BY c.nombre;
 </code></pre>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. Esquema reproducible y entorno</h3>
-<p>Un script de esquema versionado documenta cómo crear la base. Las migraciones posteriores deben conservar datos existentes y registrar su orden. No soluciones cada cambio eliminando la base completa. La demostración usa H2 en memoria para una ejecución aislada y reproducible. El proyecto del estudiante usará PostgreSQL mediante JDBC en los contenidos siguientes.</p>
-<p>Las diferencias entre motores importan: identidad, funciones, tipos temporales y sintaxis de retorno pueden variar. Los scripts de PostgreSQL se incluyen por separado. No se promete que una aplicación probada únicamente con H2 se comporte de forma idéntica en PostgreSQL.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
-<hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>El repositorio en memoria pierde su contenido al cerrar CampusMonitor. Una base relacional permite guardar sensores y lecturas con identidades, relaciones y restricciones que sobreviven a la ejecución.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/RelacionalDemo.java">RelacionalDemo.java</a>.</p>
+<p>La siguiente transacción permite observar una modificación y una eliminación sobre datos de desarrollo. <code>ROLLBACK</code> revierte ambas operaciones.</p>
+<pre><code class="language-sql">BEGIN;
+UPDATE producto SET precio = 4.00 WHERE codigo = &#39;P001&#39;;
+DELETE FROM categoria WHERE nombre = &#39;Accesorios&#39;;
+ROLLBACK;
+</code></pre>
+<p><a id="flujo"></a></p>
+<h3>1.7. Del esquema a Java</h3>
+<p>El esquema define las tablas y las restricciones. Los datos iniciales permiten comprobar consultas repetibles. Java abre una conexión JDBC, ejecuta los scripts y recorre los resultados. En este primer proyecto Gradle administra las dependencias y una clase propia carga la configuración YAML.</p>
+<p>Los scripts se ejecutan en el orden de sus nombres. Se guardan junto al código y se aplican a una base de desarrollo. <code>CREATE TABLE IF NOT EXISTS</code> facilita repetir esta demostración, pero no migra una tabla existente cuando cambia su definición.</p>
+<p><a id="configuracion"></a></p>
+<h2>2. Proyecto y configuración paso a paso</h2>
+<p>Crea el proyecto <code>icc-pap-u4-inventario</code>. Esta estructura se conserva durante los cuatro temas. Cada paso indica las rutas que debes crear o modificar. Los ejemplos usan el paquete <code>edu.ups.pap.u04</code>.</p>
+<p><a id="entorno"></a></p>
+<h3>2.1. Preparar Java, Gradle y PostgreSQL</h3>
+<p>Instala JDK 25 y comprueba que <code>java</code> y <code>javac</code> estén disponibles. Para generar el Wrapper necesitas una instalación de Gradle compatible. La guía de Java y Gradle enlazada al final explica la instalación. Después utilizarás el Wrapper del proyecto.</p>
+<pre><code class="language-bash">java -version
+javac -version
+gradle --version
+</code></pre>
+<p>Instala PostgreSQL o levántalo con Docker. La guía de PostgreSQL contiene la preparación del contenedor y las opciones de cliente. Para seguir estos ejemplos usa la base <code>devdb</code>, el usuario <code>ups</code> y el puerto local <code>5432</code>. El siguiente comando crea un entorno local de desarrollo con una contraseña de ejemplo.</p>
+<pre><code class="language-bash">docker run -d --name postgres-dev -e POSTGRES_USER=ups -e POSTGRES_PASSWORD=ups123 -e POSTGRES_DB=devdb -p 127.0.0.1:5432:5432 -v pgdata19:/var/lib/postgresql postgres:19
+docker ps
+docker logs postgres-dev
+</code></pre>
+<p>El volumen <code>pgdata19</code> conserva los datos. Si el contenedor ya existe, revisa su estado antes de crearlo otra vez. Si el puerto está ocupado, elige otro puerto local y ajusta la URL JDBC. Utiliza un volumen compatible con la versión de PostgreSQL. No borres volúmenes que contengan datos necesarios.</p>
+<p>Con PostgreSQL instalado directamente, crea el usuario y la base desde un cliente con permisos administrativos. En DBeaver, DataGrip o TablePlus registra host <code>localhost</code>, puerto <code>5432</code>, base <code>devdb</code> y usuario <code>ups</code>. Introduce la contraseña configurada en tu servidor. Con <code>psql</code> puedes comprobar la conexión así.</p>
+<pre><code class="language-bash">psql -h localhost -p 5432 -U ups -d devdb
+</code></pre>
+<p>Si usaste el contenedor, también puedes abrir <code>psql</code> dentro de él. Esta comprobación usa el cliente del contenedor.</p>
+<pre><code class="language-bash">docker exec -it postgres-dev psql -U ups -d devdb
+</code></pre>
+<p><a id="gradle"></a></p>
+<h3>2.2. Crear el proyecto Gradle</h3>
+<p>Crea las carpetas y archivos de la estructura. El directorio raíz contiene la configuración de Gradle. Los archivos Java van bajo <code>src/main/java</code> y los recursos bajo <code>src/main/resources</code>.</p>
+<pre><code class="language-text">icc-pap-u4-inventario/
+├── settings.gradle.kts
+├── build.gradle.kts
+└── src/main/
+    ├── java/edu/ups/pap/u04/
+    │   ├── App.java
+    │   ├── Configuracion.java
+    │   ├── Conexion.java
+    │   └── SqlScripts.java
+    └── resources/
+        ├── application.yml
+        └── db/
+            ├── 01-categoria.sql
+            ├── 02-producto.sql
+            ├── 03-categorias.sql
+            └── 04-productos.sql
+</code></pre>
+<h4><code>settings.gradle.kts</code></h4>
+<pre><code class="language-kotlin">rootProject.name = &quot;icc-pap-u4-inventario&quot;
+</code></pre>
+<h4><code>build.gradle.kts</code></h4>
+<pre><code class="language-kotlin">plugins {
+    application
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+}
+
+tasks.withType&lt;JavaCompile&gt;().configureEach {
+    options.release.set(17)
+}
+
+dependencies {
+    implementation(&quot;org.yaml:snakeyaml:2.5&quot;)
+    runtimeOnly(&quot;org.postgresql:postgresql:42.7.8&quot;)
+}
+
+application {
+    mainClass.set(&quot;edu.ups.pap.u04.App&quot;)
+}
+</code></pre>
+<p>El plugin <code>application</code> agrega las tareas de compilación y ejecución. La toolchain selecciona JDK 25. <code>options.release.set(17)</code> genera clases compatibles con Java 17 para compartirlas con el subproyecto JDO de la última guía. SnakeYAML lee el archivo de configuración y el controlador PostgreSQL se carga durante la ejecución.</p>
+<p>Desde la raíz genera el Wrapper. Gradle crea <code>gradlew</code>, <code>gradlew.bat</code> y <code>gradle/wrapper/</code>. Inclúyelos en el repositorio.</p>
+<pre><code class="language-bash">gradle wrapper --gradle-version 9.1.0
+./gradlew --version
+</code></pre>
+<p>En Windows ejecuta <code>.\gradlew.bat --version</code>. Si Gradle no detecta JDK 25, revisa <code>JAVA_HOME</code> y las instalaciones disponibles para toolchains.</p>
+<p><a id="yaml"></a></p>
+<h3>2.3. Configurar la conexión</h3>
+<h4><code>src/main/resources/application.yml</code></h4>
+<pre><code class="language-yaml">database:
+  url: jdbc:postgresql://localhost:5432/devdb
+  user: ups
+</code></pre>
+<p>Java SE no lee YAML automáticamente. <code>Configuracion.cargar()</code> abre el recurso del classpath, valida la sección <code>database</code> y permite sobrescribir la URL y el usuario mediante variables de entorno. La contraseña se exige por separado.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/Configuracion.java</code></h4>
 <pre><code class="language-java">package edu.ups.pap.u04;
-import java.sql.*;
-public class RelacionalDemo {
-    public static void main(String[] args) throws SQLException {
-        try (Connection c = DriverManager.getConnection(&quot;jdbc:h2:mem:modelo&quot;)) {
-            try (Statement s = c.createStatement()) {
-                s.execute(&quot;CREATE TABLE sensor(id VARCHAR(8) PRIMARY KEY, ubicacion VARCHAR(80) NOT NULL)&quot;);
-                s.execute(&quot;CREATE TABLE lectura(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, sensor_id VARCHAR(8) REFERENCES sensor(id), valor DOUBLE PRECISION NOT NULL)&quot;);
-                s.executeUpdate(&quot;INSERT INTO sensor VALUES(&#39;S01&#39;,&#39;Lab&#39;),(&#39;S02&#39;,&#39;Biblioteca&#39;)&quot;);
-                s.executeUpdate(&quot;INSERT INTO lectura(sensor_id,valor) VALUES(&#39;S01&#39;,22),(&#39;S01&#39;,24)&quot;);
-                try (ResultSet r=s.executeQuery(&quot;SELECT s.id,COUNT(l.id) cantidad FROM sensor s LEFT JOIN lectura l ON s.id=l.sensor_id GROUP BY s.id ORDER BY s.id&quot;)) {
-                    while(r.next()) System.out.println(r.getString(&quot;id&quot;)+&quot;: &quot;+r.getInt(&quot;cantidad&quot;));
-                }
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+public record Configuracion(String url, String usuario, String clave) {
+
+    public static Configuracion cargar() {
+        LoaderOptions opciones = new LoaderOptions();
+        opciones.setMaxAliasesForCollections(10);
+        opciones.setCodePointLimit(100_000);
+        Yaml yaml = new Yaml(new SafeConstructor(opciones));
+        try (InputStream entrada = Configuracion.class.getResourceAsStream(&quot;/application.yml&quot;)) {
+            if (entrada == null) throw new IllegalStateException(&quot;Falta application.yml&quot;);
+            Object contenido = yaml.load(entrada);
+            if (!(contenido instanceof Map&lt;?, ?&gt; raiz)
+                    || !(raiz.get(&quot;database&quot;) instanceof Map&lt;?, ?&gt; base)) {
+                throw new IllegalStateException(&quot;Falta la sección database&quot;);
+            }
+            String url = valor(&quot;PAP_DB_URL&quot;, base.get(&quot;url&quot;));
+            String usuario = valor(&quot;PAP_DB_USER&quot;, base.get(&quot;user&quot;));
+            String clave = System.getenv(&quot;PAP_DB_PASSWORD&quot;);
+            if (clave == null || clave.isBlank()) {
+                throw new IllegalStateException(&quot;Define PAP_DB_PASSWORD&quot;);
+            }
+            if (!url.startsWith(&quot;jdbc:postgresql:&quot;)) {
+                throw new IllegalStateException(&quot;La URL debe usar JDBC PostgreSQL&quot;);
+            }
+            return new Configuracion(url, usuario, clave);
+        } catch (IOException e) {
+            throw new IllegalStateException(&quot;No se pudo leer application.yml&quot;, e);
+        }
+    }
+
+    private static String valor(String variable, Object base) {
+        String entorno = System.getenv(variable);
+        if (entorno != null &amp;&amp; !entorno.isBlank()) return entorno;
+        if (base instanceof String texto &amp;&amp; !texto.isBlank()) return texto;
+        throw new IllegalStateException(&quot;Configuración ausente: &quot; + variable);
+    }
+
+    @Override
+    public String toString() {
+        return &quot;Configuracion[credenciales ocultas]&quot;;
+    }
+}
+</code></pre>
+<p><code>SafeConstructor</code> limita la construcción de objetos al cargar YAML. Las opciones establecen límites para alias y tamaño. <code>valor()</code> elige primero el valor del entorno y luego el del archivo. <code>toString()</code> evita imprimir las credenciales del registro de configuración.</p>
+<p>Define la contraseña en la terminal desde la que ejecutarás Gradle. Usa la contraseña real de tu servidor. Los siguientes valores corresponden al contenedor de desarrollo anterior. Evita guardar la contraseña en el repositorio.</p>
+<pre><code class="language-bash">export PAP_DB_PASSWORD=&#39;ups123&#39;
+# Opcionales si necesitas cambiar el destino
+export PAP_DB_URL=&#39;jdbc:postgresql://localhost:5432/devdb&#39;
+export PAP_DB_USER=&#39;ups&#39;
+</code></pre>
+<pre><code class="language-powershell">$env:PAP_DB_PASSWORD = &#39;ups123&#39;
+$env:PAP_DB_URL = &#39;jdbc:postgresql://localhost:5432/devdb&#39;
+$env:PAP_DB_USER = &#39;ups&#39;
+</code></pre>
+<h4><code>src/main/java/edu/ups/pap/u04/Conexion.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+
+public final class Conexion {
+    private Conexion() {}
+
+    public static Connection abrir() throws SQLException {
+        Configuracion config = Configuracion.cargar();
+        return DriverManager.getConnection(config.url(), config.usuario(), config.clave());
+    }
+}
+</code></pre>
+<p><code>DriverManager.getConnection()</code> entrega una sesión JDBC. El código que llama a <code>Conexion.abrir()</code> debe cerrarla. Los ejemplos usan <code>try-with-resources</code> para hacerlo incluso cuando ocurre una excepción.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/SqlScripts.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public final class SqlScripts {
+    private SqlScripts() {}
+
+    public static void ejecutar(Connection conexion, String recurso)
+            throws IOException, SQLException {
+        try (InputStream entrada = SqlScripts.class.getResourceAsStream(recurso)) {
+            if (entrada == null) throw new IOException(&quot;No existe &quot; + recurso);
+            String sql = new String(entrada.readAllBytes(), StandardCharsets.UTF_8);
+            try (Statement sentencia = conexion.createStatement()) {
+                sentencia.execute(sql);
             }
         }
     }
 }
 </code></pre>
-<h3>2.2. Ejecución</h3>
-<p>Con el proyecto Gradle de demostraciones:</p>
-<pre><code class="language-bash">cd demostraciones
-./gradlew runDemo -Pdemo=4.1
+<p><code>SqlScripts</code> lee un recurso SQL y lo ejecuta sobre una conexión abierta. Cada archivo de esta guía contiene una sola sentencia. El método no confirma la transacción. La decisión corresponde al código que administra la conexión.</p>
+<p><a id="esquema"></a></p>
+<h3>2.4. Crear el esquema y los datos</h3>
+<h4><code>src/main/resources/db/01-categoria.sql</code></h4>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS categoria (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre VARCHAR(80) NOT NULL UNIQUE
+);
 </code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">S01: 2
-S02: 0
+<h4><code>src/main/resources/db/02-producto.sql</code></h4>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS producto (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    codigo VARCHAR(32) NOT NULL UNIQUE,
+    nombre VARCHAR(100) NOT NULL,
+    precio NUMERIC(10, 2) NOT NULL CHECK (precio &gt;= 0),
+    stock INTEGER NOT NULL CHECK (stock &gt;= 0),
+    categoria_id BIGINT NOT NULL REFERENCES categoria(id)
+);
 </code></pre>
+<h4><code>src/main/resources/db/03-categorias.sql</code></h4>
+<pre><code class="language-sql">INSERT INTO categoria(nombre)
+VALUES (&#39;Papelería&#39;), (&#39;Oficina&#39;), (&#39;Accesorios&#39;)
+ON CONFLICT (nombre) DO NOTHING;
+</code></pre>
+<h4><code>src/main/resources/db/04-productos.sql</code></h4>
+<pre><code class="language-sql">INSERT INTO producto(codigo, nombre, precio, stock, categoria_id)
+SELECT v.codigo, v.nombre, v.precio, v.stock, c.id
+FROM (VALUES
+    (&#39;P001&#39;, &#39;Cuaderno&#39;, 3.50, 20, &#39;Papelería&#39;),
+    (&#39;P002&#39;, &#39;Lápiz&#39;, 0.75, 40, &#39;Papelería&#39;),
+    (&#39;P003&#39;, &#39;Archivador&#39;, 4.20, 12, &#39;Oficina&#39;)
+) AS v(codigo, nombre, precio, stock, categoria)
+JOIN categoria c ON c.nombre = v.categoria
+ON CONFLICT (codigo) DO NOTHING;
+</code></pre>
+<p>Los dos primeros archivos crean las tablas. Los otros insertan datos iniciales sin duplicar códigos o nombres existentes. La categoría Accesorios queda sin productos para comprobar el comportamiento de <code>LEFT JOIN</code>.</p>
+<p><a id="ejemplos"></a></p>
+<h2>3. Ejemplos incrementales en Java</h2>
+<p>Crea <code>App.java</code> con el contenido siguiente. <code>main</code> elige el ejemplo mediante un argumento. Si omites el argumento, ejecuta el ejemplo 1. Los métodos son estáticos y comparten las clases de conexión creadas antes.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/App.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.*;
+
+public class App {
+    public static void main(String[] args) throws Exception {
+        String ejemplo = args.length == 0 ? &quot;1&quot; : args[0];
+        switch (ejemplo) {
+            case &quot;1&quot; -&gt; runEjemplo1();
+            case &quot;2&quot; -&gt; runEjemplo2();
+            case &quot;3&quot; -&gt; runEjemplo3();
+            default -&gt; throw new IllegalArgumentException(&quot;Elige 1, 2 o 3&quot;);
+        }
+    }
+
+    private static void runEjemplo1() throws SQLException {
+        System.out.println(&quot;Ejemplo 1 - Conexión&quot;);
+        try (Connection c = Conexion.abrir()) {
+            DatabaseMetaData meta = c.getMetaData();
+            System.out.println(&quot;Motor: &quot; + meta.getDatabaseProductName());
+            try (Statement s = c.createStatement();
+                 ResultSet r = s.executeQuery(&quot;SELECT current_database(), current_user&quot;)) {
+                if (r.next()) {
+                    System.out.println(&quot;Base: &quot; + r.getString(1));
+                    System.out.println(&quot;Usuario: &quot; + r.getString(2));
+                }
+            }
+        }
+    }
+
+    private static void runEjemplo2() throws Exception {
+        System.out.println(&quot;Ejemplo 2 - Esquema y datos iniciales&quot;);
+        String[] recursos = {
+            &quot;/db/01-categoria.sql&quot;, &quot;/db/02-producto.sql&quot;,
+            &quot;/db/03-categorias.sql&quot;, &quot;/db/04-productos.sql&quot;
+        };
+        try (Connection c = Conexion.abrir()) {
+            c.setAutoCommit(false);
+            try {
+                for (String recurso : recursos) SqlScripts.ejecutar(c, recurso);
+                c.commit();
+                System.out.println(&quot;Esquema y datos disponibles&quot;);
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+            }
+        }
+    }
+
+    private static void runEjemplo3() throws SQLException {
+        System.out.println(&quot;Ejemplo 3 - Productos por categoría&quot;);
+        String sql = &quot;SELECT c.nombre, COUNT(p.id) AS cantidad &quot;
+                + &quot;FROM categoria c LEFT JOIN producto p ON p.categoria_id = c.id &quot;
+                + &quot;GROUP BY c.id, c.nombre ORDER BY c.nombre&quot;;
+        try (Connection c = Conexion.abrir();
+             Statement s = c.createStatement();
+             ResultSet r = s.executeQuery(sql)) {
+            while (r.next()) {
+                System.out.println(r.getString(&quot;nombre&quot;) + &quot;: &quot; + r.getLong(&quot;cantidad&quot;));
+            }
+        }
+    }
+}
+</code></pre>
+<p><a id="ejemplo1"></a></p>
+<h3>3.1. Ejemplo 1 · Comprobar la conexión</h3>
+<p><code>runEjemplo1()</code> llama a <code>Conexion.abrir()</code>. <code>getMetaData()</code> informa el nombre del motor. La consulta <code>current_database()</code> y <code>current_user</code> confirma la base y el usuario efectivos. <code>next()</code> avanza a la primera fila y los accesores recuperan sus columnas.</p>
+<pre><code class="language-bash">./gradlew run --args=&quot;1&quot;
+</code></pre>
+<p>La salida debe identificar PostgreSQL, la base <code>devdb</code> y el usuario configurado. Si la conexión falla, comprueba el servicio, el puerto, las credenciales y los permisos. No imprimas la contraseña para diagnosticar el error.</p>
+<p><a id="ejemplo2"></a></p>
+<h3>3.2. Ejemplo 2 · Crear tablas y cargar datos</h3>
+<p><code>runEjemplo2()</code> abre una conexión y desactiva <code>autoCommit</code>. El bucle ejecuta los cuatro recursos en orden. <code>commit()</code> confirma el conjunto cuando termina. Si falla un script, <code>rollback()</code> revierte los cambios de esa transacción.</p>
+<pre><code class="language-bash">./gradlew run --args=&quot;2&quot;
+</code></pre>
+<p>El mensaje esperado es <code>Esquema y datos disponibles</code>. Puedes repetir el ejemplo para conservar los datos existentes. Para reconstruir un entorno, usa una base de desarrollo nueva o una migración controlada.</p>
+<p><a id="ejemplo3"></a></p>
+<h3>3.3. Ejemplo 3 · Consultar categorías</h3>
+<p>Ejecuta primero el ejemplo 2. <code>runEjemplo3()</code> consulta la unión de categorías y productos. <code>ResultSet.next()</code> avanza por cada fila y <code>getLong(&quot;cantidad&quot;)</code> recupera el conteo. Accesorios aparece con cero porque la consulta conserva la categoría sin coincidencias.</p>
+<pre><code class="language-bash">./gradlew run --args=&quot;3&quot;
+</code></pre>
+<pre><code class="language-text">Ejemplo 3 - Productos por categoría
+Accesorios: 0
+Oficina: 1
+Papelería: 2
+</code></pre>
+<p>El orden de los nombres depende de la intercalación configurada en la base. Si ya modificaste las filas, compara los conteos con los datos actuales.</p>
+<p><a id="otros"></a></p>
+<h2>4. Otros lenguajes</h2>
+<p>SQL se ejecuta en PostgreSQL desde cualquier cliente. En Python se puede ejecutar la consulta con <code>psycopg</code> y en TypeScript con <code>pg</code>. Los ejemplos siguientes requieren sus propias dependencias y una conexión configurada. El proyecto incremental de esta unidad utiliza Java.</p>
+<pre><code class="language-python">import os
+import psycopg
+
+with psycopg.connect(os.environ[&quot;DATABASE_URL&quot;]) as conexion:
+    with conexion.cursor() as cursor:
+        cursor.execute(&quot;SELECT nombre FROM categoria ORDER BY nombre&quot;)
+        for fila in cursor:
+            print(fila[0])
+</code></pre>
+<p><code>DATABASE_URL</code> debe ser una URI PostgreSQL válida para el cliente. El contexto cierra el cursor y la conexión. La consulta recupera las categorías en el orden indicado.</p>
+<pre><code class="language-typescript">import { Client } from &quot;pg&quot;;
+
+const cliente = new Client({ connectionString: process.env.DATABASE_URL });
+await cliente.connect();
+try {
+    const resultado = await cliente.query(&quot;SELECT nombre FROM categoria ORDER BY nombre&quot;);
+    for (const fila of resultado.rows) console.log(fila.nombre);
+} finally {
+    await cliente.end();
+}
+</code></pre>
+<p><code>query()</code> devuelve las filas y <code>end()</code> cierra la conexión. La configuración de módulos y la instalación de <code>pg</code> corresponden al proyecto TypeScript donde se ejecute.</p>
+<p><a id="practica"></a></p>
+<h2>5. PC4.1 · Práctica de clase</h2>
+<p>Amplía tu proyecto de inventario en tu repositorio de prácticas. Conserva los ejemplos anteriores.</p>
 <ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
+<li>Agrega una tabla de proveedores y relaciona cada producto con un proveedor mediante una clave foránea.</li>
+<li>Versiona el esquema y los datos iniciales. Incluye un proveedor sin productos.</li>
+<li>Escribe una consulta con <code>LEFT JOIN</code> y otra con el promedio de precio por categoría.</li>
+<li>Prueba una referencia inexistente y registra el error de la restricción.</li>
 </ol>
-<hr>
-<p><a id="pc"></a></p>
-<h2>3. PC4.1 · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Diseña sensor y lectura en PostgreSQL para CampusMonitor, con clave foránea, valores requeridos y unicidad de sensor más secuencia.</li>
-<li>Versiona schema.sql y seed.sql. Inserta dos sensores, varias lecturas y un sensor sin lecturas para comprobar LEFT JOIN.</li>
-<li>Escribe consultas de promedio por sensor y últimas lecturas ordenadas. Describe qué restricciones evitan datos inconsistentes.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
-<div class="table-scroll"><table>
-<thead>
-<tr>
-<th>Caso que debes revisar</th>
-<th>Comportamiento requerido</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Lectura de sensor existente</td>
-<td>Inserción válida</td>
-</tr>
-<tr>
-<td>Sensor inexistente</td>
-<td>Violación de clave foránea</td>
-</tr>
-<tr>
-<td>Sensor sin lecturas</td>
-<td>Aparece con cantidad cero en LEFT JOIN</td>
-</tr>
-</tbody></table></div>
-<p>En <code>evidencias/PC4.1.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
-<h3>3.3. Commits de la actividad</h3>
+<p>En <code>evidencias/PC4.1.md</code> registra los archivos modificados, comandos, entradas, salidas y enlace al commit. Incluye un caso válido y uno de error.</p>
 <pre><code class="language-bash">git status
-git add src evidencias
+git add src build.gradle.kts settings.gradle.kts gradle gradlew gradlew.bat evidencias
 git commit -m &quot;feat(pc4.1): modelo-relacional-y-sql&quot;
 git push
 git log -1 --format=%H
 </code></pre>
-<p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
-<ul>
-<li>Las claves identifican filas y relacionan las tablas.</li>
-<li>Las restricciones complementan la validación en Java.</li>
-<li>JOIN relaciona datos; ORDER BY define el orden.</li>
-<li>Un esquema versionado permite reconstruir el entorno.</li>
-</ul>
-<h2>Referencias técnicas</h2>
-<ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">JDBC, Java 25</a></li>
-<li><a href="https://jdbc.postgresql.org/documentation/">PostgreSQL JDBC</a></li>
-<li><a href="https://db.apache.org/jdo/">Apache JDO</a></li>
-<li><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/guide.html">DataNucleus JDO</a></li>
-</ul>
+<p><a id="esencial"></a></p>
+<h2>6. Lo esencial</h2>
+<p>SQL permite operar con datos persistentes. Las operaciones CRUD agregan, consultan, modifican y eliminan filas; las claves identifican y relacionan esos datos, y las restricciones los protegen. <code>LEFT JOIN</code> conserva filas sin coincidencia y <code>ORDER BY</code> define el orden. JDBC permite ejecutar estas operaciones desde Java.</p>
+<p><a id="referencias"></a></p>
+<h2>7. Referencias</h2>
+<p><a href="https://gist.github.com/PabloT18/5a9b6b23ee4a7434146347f50cbe0812">Guía de Java y Gradle</a><br><a href="https://gist.github.com/PabloT18/462fbf924e11fe9a8e5c560c17a12218">Guía de PostgreSQL con Docker y clientes</a><br><a href="https://github.com/PabloT18/icc-ppw-frameworks-backend/blob/main/spring-boot/05_repositorios_persistencia.md">Guía de repositorios y persistencia</a><br><a href="https://www.postgresql.org/docs/current/">Documentación de PostgreSQL</a><br><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">API JDBC de Java 25</a></p>
 
       
   <nav class="article-nav" aria-label="Recursos del contenido">
