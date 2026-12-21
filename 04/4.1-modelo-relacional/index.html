@@ -153,6 +153,8 @@ docker logs postgres-dev
 <h3>2.2. Crear el proyecto Gradle</h3>
 <p>Crea las carpetas y archivos de la estructura. El directorio raíz contiene la configuración de Gradle. Los archivos Java van bajo <code>src/main/java</code> y los recursos bajo <code>src/main/resources</code>.</p>
 <pre><code class="language-text">icc-pap-u4-inventario/
+├── .env
+├── .env.example
 ├── settings.gradle.kts
 ├── build.gradle.kts
 └── src/main/
@@ -192,6 +194,7 @@ tasks.withType&lt;JavaCompile&gt;().configureEach {
 }
 
 dependencies {
+    // Resto de dependencias
     implementation(&quot;org.yaml:snakeyaml:2.5&quot;)
     runtimeOnly(&quot;org.postgresql:postgresql:42.7.8&quot;)
 }
@@ -206,58 +209,134 @@ application {
 ./gradlew --version
 </code></pre>
 <p>En Windows ejecuta <code>.\gradlew.bat --version</code>. Si Gradle no detecta JDK 25, revisa <code>JAVA_HOME</code> y las instalaciones disponibles para toolchains.</p>
+<h4>Archivos de configuración</h4>
+<h5>.env</h5>
+<p>Contiene los valores utilizados en el entorno local.</p>
+<pre><code>PAP_DB_URL=jdbc:postgresql://localhost:5432/devdb
+PAP_DB_USER=ups
+PAP_DB_PASSWORD=ups123
+</code></pre>
+<h5>.env.example</h5>
+<p>Sirve como plantilla de configuración para los estudiantes. Este archivo sí se incluye en Git.</p>
+<pre><code>PAP_DB_URL=jdbc:postgresql://localhost:5432/devdb
+PAP_DB_USER=ups
+PAP_DB_PASSWORD=
+</code></pre>
+<blockquote>
+<p>Agregar el archivo <code>.env</code> al <code>.gitignore</code> evita subir la contraseña real al repositorio.</p>
+</blockquote>
+<p>Agregar a las dependencias de Gradle el controlador PostgreSQL y SnakeYAML permite ejecutar los ejemplos de conexión y configuración.</p>
+<pre><code class="language-kotlin">dependencies {
+    // Resto de dependencias
+    implementation(&quot;io.github.cdimascio:dotenv-java:3.2.0&quot;)
+}
+</code></pre>
 <p><a id="yaml"></a></p>
 <h3>2.3. Configurar la conexión</h3>
 <h4><code>src/main/resources/application.yml</code></h4>
 <pre><code class="language-yaml">database:
-  url: jdbc:postgresql://localhost:5432/devdb
-  user: ups
+  url: ${PAP_DB_URL}
+  user: ${PAP_DB_USER}
+  password: ${PAP_DB_PASSWORD}
 </code></pre>
 <p>Java SE no lee YAML automáticamente. <code>Configuracion.cargar()</code> abre el recurso del classpath, valida la sección <code>database</code> y permite sobrescribir la URL y el usuario mediante variables de entorno. La contraseña se exige por separado.</p>
 <h4><code>src/main/java/edu/ups/pap/u04/Configuracion.java</code></h4>
 <pre><code class="language-java">package edu.ups.pap.u04;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.Map;
+import io.github.cdimascio.dotenv.Dotenv;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-public record Configuracion(String url, String usuario, String clave) {
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+
+public record Configuracion(
+        String url,
+        String usuario,
+        String clave
+) {
+
+    // Carga las variables de entorno y el archivo .env
+    private static final Dotenv dotenv = Dotenv.configure()
+            .ignoreIfMissing()
+            .load();
 
     public static Configuracion cargar() {
+
         LoaderOptions opciones = new LoaderOptions();
         opciones.setMaxAliasesForCollections(10);
         opciones.setCodePointLimit(100_000);
+
         Yaml yaml = new Yaml(new SafeConstructor(opciones));
-        try (InputStream entrada = Configuracion.class.getResourceAsStream(&quot;/application.yml&quot;)) {
-            if (entrada == null) throw new IllegalStateException(&quot;Falta application.yml&quot;);
-            Object contenido = yaml.load(entrada);
-            if (!(contenido instanceof Map&lt;?, ?&gt; raiz)
-                    || !(raiz.get(&quot;database&quot;) instanceof Map&lt;?, ?&gt; base)) {
-                throw new IllegalStateException(&quot;Falta la sección database&quot;);
+
+        try (InputStream entrada = Configuracion.class
+                .getResourceAsStream(&quot;/application.yml&quot;)) {
+
+            if (entrada == null) {
+                throw new IllegalStateException(
+                        &quot;No se encontró application.yml&quot;
+                );
             }
-            String url = valor(&quot;PAP_DB_URL&quot;, base.get(&quot;url&quot;));
-            String usuario = valor(&quot;PAP_DB_USER&quot;, base.get(&quot;user&quot;));
-            String clave = System.getenv(&quot;PAP_DB_PASSWORD&quot;);
-            if (clave == null || clave.isBlank()) {
-                throw new IllegalStateException(&quot;Define PAP_DB_PASSWORD&quot;);
+
+            // Cargar la estructura del archivo YAML
+            Map&lt;String, Object&gt; configuracion = yaml.load(entrada);
+
+            if (configuracion == null ||
+                    !(configuracion.get(&quot;database&quot;) instanceof Map&lt;?, ?&gt; database)) {
+                throw new IllegalStateException(
+                        &quot;Falta la sección database&quot;
+                );
             }
+
+            // Resolver las referencias a variables de entorno
+            String url = resolver(database.get(&quot;url&quot;));
+            String usuario = resolver(database.get(&quot;user&quot;));
+            String clave = resolver(database.get(&quot;password&quot;));
+
             if (!url.startsWith(&quot;jdbc:postgresql:&quot;)) {
-                throw new IllegalStateException(&quot;La URL debe usar JDBC PostgreSQL&quot;);
+                throw new IllegalStateException(
+                        &quot;La URL debe usar JDBC PostgreSQL&quot;
+                );
             }
+
             return new Configuracion(url, usuario, clave);
+
         } catch (IOException e) {
-            throw new IllegalStateException(&quot;No se pudo leer application.yml&quot;, e);
+            throw new IllegalStateException(
+                    &quot;Error al leer application.yml&quot;, e
+            );
         }
     }
 
-    private static String valor(String variable, Object base) {
-        String entorno = System.getenv(variable);
-        if (entorno != null &amp;&amp; !entorno.isBlank()) return entorno;
-        if (base instanceof String texto &amp;&amp; !texto.isBlank()) return texto;
-        throw new IllegalStateException(&quot;Configuración ausente: &quot; + variable);
+    private static String resolver(Object valor) {
+
+        if (!(valor instanceof String texto) || texto.isBlank()) {
+            throw new IllegalStateException(
+                    &quot;Valor de configuración inválido&quot;
+            );
+        }
+
+        // Identificar referencias con el formato ${VARIABLE}
+        if (texto.matches(&quot;\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}&quot;)) {
+
+            String variable = texto.substring(2, texto.length() - 1);
+
+            // Buscar primero en el entorno y luego en .env
+            String resultado = dotenv.get(variable);
+
+            if (resultado == null || resultado.isBlank()) {
+                throw new IllegalStateException(
+                        &quot;Variable no configurada: &quot; + variable
+                );
+            }
+
+            return resultado;
+        }
+
+        // Permitir también valores directos desde YAML
+        return texto;
     }
 
     @Override
@@ -267,16 +346,6 @@ public record Configuracion(String url, String usuario, String clave) {
 }
 </code></pre>
 <p><code>SafeConstructor</code> limita la construcción de objetos al cargar YAML. Las opciones establecen límites para alias y tamaño. <code>valor()</code> elige primero el valor del entorno y luego el del archivo. <code>toString()</code> evita imprimir las credenciales del registro de configuración.</p>
-<p>Define la contraseña en la terminal desde la que ejecutarás Gradle. Usa la contraseña real de tu servidor. Los siguientes valores corresponden al contenedor de desarrollo anterior. Evita guardar la contraseña en el repositorio.</p>
-<pre><code class="language-bash">export PAP_DB_PASSWORD=&#39;ups123&#39;
-# Opcionales si necesitas cambiar el destino
-export PAP_DB_URL=&#39;jdbc:postgresql://localhost:5432/devdb&#39;
-export PAP_DB_USER=&#39;ups&#39;
-</code></pre>
-<pre><code class="language-powershell">$env:PAP_DB_PASSWORD = &#39;ups123&#39;
-$env:PAP_DB_URL = &#39;jdbc:postgresql://localhost:5432/devdb&#39;
-$env:PAP_DB_USER = &#39;ups&#39;
-</code></pre>
 <h4><code>src/main/java/edu/ups/pap/u04/Conexion.java</code></h4>
 <pre><code class="language-java">package edu.ups.pap.u04;
 
@@ -320,6 +389,14 @@ public final class SqlScripts {
 }
 </code></pre>
 <p><code>SqlScripts</code> lee un recurso SQL y lo ejecuta sobre una conexión abierta. Cada archivo de esta guía contiene una sola sentencia. El método no confirma la transacción. La decisión corresponde al código que administra la conexión.</p>
+<h4>JavaExec</h4>
+<p>Agregar en build.gradle.kts </p>
+<pre><code>tasks.named&lt;JavaExec&gt;(&quot;run&quot;) {
+    workingDir = rootProject.projectDir
+}
+</code></pre>
+<p>Lo anula para que la ejecución use el directorio raíz del proyecto y encuentre <code>.env</code> y <code>application.yml</code>. Sin esto, Gradle ejecuta desde <code>build/</code> y no encuentra los recursos.</p>
+<h4></h4>
 <p><a id="esquema"></a></p>
 <h3>2.4. Crear el esquema y los datos</h3>
 <h4><code>src/main/resources/db/01-categoria.sql</code></h4>
