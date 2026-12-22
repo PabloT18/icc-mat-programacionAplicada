@@ -39,143 +39,928 @@
     <a href="../03-jdo/index.html">Siguiente</a>
   </nav>
       <h1>Programación Aplicada</h1>
-<h2>4.2b. JavaBeans y transferencia de datos</h2>
-<p><img src="../../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
-<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 4. Conexión a bases de datos<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p> · <a href="presentacion.pptx">Presentación editable</a></p>
+<h2>4.2.2. JavaBeans, mapeo y transferencia de datos</h2>
+<p><strong>Autor</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad</strong> 4. Conexión a bases de datos<br><strong>Caso de trabajo</strong> Inventario de una librería</p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>Los resultados de una consulta deben convertirse en objetos que la aplicación pueda utilizar. JavaBeans define convenciones útiles para propiedades y herramientas de introspección, pero no almacena datos por sí mismo.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../01-jdbc-configuracion/index.html">4.2a</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><a id="concepto-1"></a></p>
-<h3>1.1. Convenciones de propiedades</h3>
-<p>Un JavaBean suele tener constructor público sin argumentos y propiedades accesibles con getters y setters. getNombre y setNombre describen la propiedad nombre. Para boolean puede utilizarse isActivo. Las herramientas de introspección identifican esas propiedades sin acceder directamente a los campos.</p>
-<p>El concepto no equivale a un bean de un contenedor de inyección como Spring. Tampoco exige anotaciones de persistencia. Serializable puede ser útil para determinados usos históricos, pero no convierte el objeto en una entidad de base de datos ni es una condición universal de todas las convenciones de JavaBeans.</p>
-<p><a id="concepto-2"></a></p>
-<h3>1.2. Encapsulamiento y validación</h3>
-<p>Un setter debe proteger la regla del atributo, por ejemplo rechazar una ubicación vacía. Varias propiedades relacionadas pueden requerir validación conjunta para evitar estados intermedios incoherentes. Un constructor vacío permite construir antes de completar los campos, por lo que el código debe saber cuándo el objeto está listo para usarse.</p>
-<p>Los modelos mutables no son automáticamente seguros para concurrencia. Si una interfaz necesita enlazar propiedades modificables, el Bean puede resultar conveniente. Para resultados inmutables, records o clases con constructor completo suelen expresar mejor que los datos ya fueron validados.</p>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. Introspección y mapeo</h3>
-<p>Introspector.getBeanInfo examina descriptores de propiedades y sus métodos de lectura y escritura. Proporcionar Object.class como límite evita tratar getClass como una propiedad del dominio. Invocar un descriptor puede lanzar excepciones relacionadas con reflexión o con la validación del setter.</p>
-<p>El mapeo JDBC puede escribirse explícitamente: rs.getString(&quot;sensor_id&quot;) y bean.setSensorId(...). Esto mantiene visibles nombres de columnas y conversiones. Un mapeador genérico basado en reflexión reduce repetición, pero también desplaza errores a ejecución. Evalúa si el ahorro compensa la pérdida de claridad.</p>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. JavaBean, DTO, entidad y record</h3>
-<p>DTO describe el propósito de transferir datos; JavaBean describe convenciones de propiedades; entidad describe identidad y comportamiento del dominio o persistencia. Un mismo objeto puede cumplir más de un papel, pero los términos no son sinónimos.</p>
-<p>Un record ofrece componentes finales y accesores con el nombre del componente, como sensorId(), no getters getSensorId. Por eso algunas herramientas basadas exclusivamente en convenciones JavaBeans requieren adaptación. La PC compara ambos modelos y conserva explícita la transformación entre una fila y el objeto de aplicación.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
-<hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>Los resultados de una consulta deben convertirse en objetos que la aplicación pueda utilizar. JavaBeans define convenciones útiles para propiedades y herramientas de introspección, pero no almacena datos por sí mismo.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/BeansDemo.java">BeansDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.u04;
-import java.beans.*;
-import java.lang.reflect.*;
-import java.util.*;
-public class BeansDemo {
-    public static class SensorBean {
-        private String id;
-        private String ubicacion;
-        public SensorBean() {}
-        public String getId(){return id;}
-        public void setId(String id){
-            if(id==null || id.isBlank()) throw new IllegalArgumentException(&quot;ID requerido&quot;);
-            this.id=id;
-        }
-        public String getUbicacion(){return ubicacion;}
-        public void setUbicacion(String ubicacion){
-            if(ubicacion==null || ubicacion.isBlank()) throw new IllegalArgumentException(&quot;Ubicación requerida&quot;);
-            this.ubicacion=ubicacion;
-        }
-    }
-    public static void main(String[] args) throws IntrospectionException, ReflectiveOperationException {
-        SensorBean bean = new SensorBean();bean.setId(&quot;S01&quot;);bean.setUbicacion(&quot;Lab&quot;);
-        var propiedades = Introspector.getBeanInfo(SensorBean.class,Object.class).getPropertyDescriptors();
-        Arrays.sort(propiedades,Comparator.comparing(PropertyDescriptor::getName));
-        for(var p:propiedades) System.out.println(p.getName()+&quot;=&quot;+p.getReadMethod().invoke(bean));
-    }
-}
-</code></pre>
-<h3>2.2. Ejecución</h3>
-<p>Desde la raíz de este repositorio, con JDK 25:</p>
-<pre><code class="language-bash">java 04/4.2-persistencia/02-javabeans/ejemplos/BeansDemo.java
-</code></pre>
-<p>Con el proyecto Gradle de demostraciones:</p>
-<pre><code class="language-bash">cd demostraciones
-./gradlew runDemo -Pdemo=4.2b
-</code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">id=S01
-ubicacion=Lab
-</code></pre>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
 <ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
+<li><a href="#conceptos">Conceptos</a></li>
+<li><a href="#configuracion">Proyecto y configuración paso a paso</a></li>
+<li><a href="#ejemplos">Ejemplos incrementales en Java</a></li>
+<li><a href="#otros">Otros lenguajes</a></li>
+<li><a href="#practica">Práctica de clase</a></li>
+<li><a href="#esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
 </ol>
 <hr>
-<p><a id="pc"></a></p>
-<h2>3. PC4.2b · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Crea SensorBean con constructor sin argumentos, getters y setters validados. Agrega un mapper explícito desde una fila JDBC.</li>
-<li>Representa la misma salida con un record SensorDto y compara mutabilidad, constructores y nombres de accesores.</li>
-<li>Mantén el modelo de dominio separado de los componentes Swing. Documenta qué representación eliges para consultas de solo lectura.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p><strong>Continuidad.</strong> Continúa el proyecto de <a href="../01-jdbc-configuracion/index.html">4.2.1</a>. Ya disponemos de la conexión JDBC de 4.1 y de operaciones SELECT, INSERT, UPDATE, DELETE y reservas transaccionales implementadas directamente en <code>App.java</code>. No se reemplazan esos ejemplos: ahora se transforman las filas en objetos y se reorganizan las operaciones en clases con responsabilidades específicas.</p>
+<p><strong>Objetivo.</strong> Representar, validar, transformar y transferir datos procedentes de PostgreSQL mediante objetos Java; separar acceso a datos, reglas de negocio y presentación, sin nuevas dependencias.</p>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<h3>1.1. JavaBeans</h3>
+<p>Un JavaBean sigue convenciones que permiten descubrir y utilizar sus propiedades. En esta guía se utiliza una clase con campos privados, un constructor público sin parámetros y métodos de acceso.</p>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
-<th>Comportamiento requerido</th>
+<th>Método</th>
+<th>Propiedad o responsabilidad</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Bean con propiedades válidas</td>
-<td>Introspección reconoce id y ubicación</td>
+<td><code>getNombre()</code></td>
+<td>Leer la propiedad nombre.</td>
 </tr>
 <tr>
-<td>Ubicación vacía</td>
-<td>Setter rechaza</td>
+<td><code>setNombre(String nombre)</code></td>
+<td>Modificar la propiedad nombre.</td>
+</tr>
+<tr>
+<td><code>isActivo()</code></td>
+<td>Leer una propiedad booleana.</td>
+</tr>
+<tr>
+<td>Constructor sin argumentos</td>
+<td>Permitir construir el objeto antes de completar sus propiedades.</td>
+</tr>
+</tbody></table></div>
+<p>Estas convenciones son útiles para bibliotecas y herramientas que acceden a objetos mediante sus propiedades. Un JavaBean no se guarda automáticamente en una base de datos.</p>
+<h3>1.2. Encapsulamiento y validación</h3>
+<p>Los campos privados protegen el estado de los objetos. Los setters pueden validar los datos antes de asignarlos; por ejemplo, rechazar un nombre vacío, un precio negativo o un stock negativo.</p>
+<p>El constructor vacío permite que el objeto esté temporalmente incompleto. Por ello deben asignarse todas las propiedades necesarias antes de utilizarlo. Las reglas que dependen de varios datos o de la base de datos corresponden a la capa de servicio y a las restricciones SQL. Un objeto mutable no debe compartirse entre hilos sin la coordinación correspondiente.</p>
+<h3>1.3. Mapeo de resultados JDBC</h3>
+<p>El mapeo transforma una fila de SQL en una instancia de una clase Java. Los tipos deben corresponder al esquema, no solamente al texto mostrado por la consola.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Columna SQL</th>
+<th>Tipo Java</th>
+<th>Lectura JDBC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>id BIGINT</td>
+<td>long</td>
+<td><code>getLong(&quot;id&quot;)</code></td>
+</tr>
+<tr>
+<td>codigo VARCHAR</td>
+<td>String</td>
+<td><code>getString(&quot;codigo&quot;)</code></td>
+</tr>
+<tr>
+<td>nombre VARCHAR</td>
+<td>String</td>
+<td><code>getString(&quot;nombre&quot;)</code></td>
+</tr>
+<tr>
+<td>precio NUMERIC</td>
+<td>BigDecimal</td>
+<td><code>getBigDecimal(&quot;precio&quot;)</code></td>
+</tr>
+<tr>
+<td>stock INTEGER</td>
+<td>int</td>
+<td><code>getInt(&quot;stock&quot;)</code></td>
+</tr>
+<tr>
+<td>categoria VARCHAR</td>
+<td>String</td>
+<td><code>getString(&quot;categoria&quot;)</code></td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-mermaid">flowchart LR
+    A[(PostgreSQL)] --&gt; B[ResultSet]
+    B --&gt; C[Mapear fila]
+    C --&gt; D[ProductoBean]
+    D --&gt; E[Lista de productos]
+</code></pre>
+<p>Una vez copiados los datos, los objetos existen independientemente del cursor y de la conexión. Por ello podemos cerrar los recursos JDBC y continuar trabajando con la lista en memoria.</p>
+<h3>1.4. Modelo, JavaBean, entidad, DTO y record</h3>
+<p>Los conceptos no son excluyentes; describen roles o representaciones diferentes.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Concepto</th>
+<th>Propósito</th>
+<th>Ejemplo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Modelo</td>
+<td>Representar información y conceptos del sistema.</td>
+<td>Producto</td>
+</tr>
+<tr>
+<td>JavaBean</td>
+<td>Exponer propiedades con convenciones de acceso.</td>
+<td>ProductoBean</td>
+</tr>
+<tr>
+<td>Entidad</td>
+<td>Representar un objeto con identidad propia.</td>
+<td>Producto identificado por id</td>
+</tr>
+<tr>
+<td>DTO</td>
+<td>Transferir un conjunto de datos entre componentes.</td>
+<td>ProductoDTO</td>
 </tr>
 <tr>
 <td>Record</td>
-<td>Accesores no siguen automáticamente getX</td>
+<td>Definir una representación compacta con componentes finales.</td>
+<td>ProductoDTO como record</td>
+</tr>
+<tr>
+<td>Mapper</td>
+<td>Transformar una representación en otra.</td>
+<td>ProductoMapper</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC4.2b.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
-<h3>3.3. Commits de la actividad</h3>
+<p>El JavaBean de esta guía representa el resultado de una consulta de inventario. Posee id y atributos de producto, incluyendo el nombre de su categoría obtenido con JOIN. No es una entidad administrada por un framework de persistencia.</p>
+<p>Un DTO puede estar implementado mediante un JavaBean, un record u otra clase. Un record se construye con sus componentes y ofrece accesores como <code>codigo()</code> y <code>precio()</code>, sin setters. Sus componentes son finales; si contienen referencias mutables, el record no las vuelve profundamente inmutables. En nuestro DTO, los tres componentes son de tipos inmutables.</p>
+<h3>1.5. Patrón DAO</h3>
+<p>DAO significa Data Access Object. Un DAO concentra el acceso a una fuente de datos: sentencias SQL, asignación de parámetros, ejecución y mapeo. Así la aplicación deja de conocer las consultas específicas.</p>
+<p>En la implementación de esta guía, el DAO recibe una conexión desde el exterior. Cierra sus sentencias y resultados, pero no cierra ni confirma la conexión que recibió. De este modo, varios DAO pueden colaborar en una única transacción.</p>
+<h3>1.6. Capa de servicios y transacciones</h3>
+<p>La capa de servicio representa las operaciones que necesita la aplicación. Valida datos, coordina DAO y administra los límites de las conexiones y transacciones. Si necesita realizar dos modificaciones de manera atómica, entrega la misma conexión a ambos DAO y confirma o revierte al finalizar.</p>
+<pre><code class="language-mermaid">flowchart TD
+    A[App] --&gt; B[ProductoServicio]
+    B --&gt; C[ProductoDao]
+    B --&gt; D[CategoriaDao]
+    B --&gt; E[ReservaDao]
+    B --&gt; F[Conexion.abrir]
+    F --&gt; G[(PostgreSQL)]
+    C --&gt;|Usa la conexión recibida| G
+    D --&gt;|Usa la conexión recibida| G
+    E --&gt;|Usa la conexión recibida| G
+    C --&gt; H[ProductoBean]
+    H --&gt; I[ProductoMapper]
+    I --&gt; J[ProductoDTO]
+    J --&gt; A
+</code></pre>
+<p>El patrón DAO no sustituye JDBC. Internamente sigue usando las mismas operaciones estudiadas en 4.2.1.</p>
+<h3>1.7. Introspección de propiedades · Opcional</h3>
+<p><code>java.beans.Introspector</code> descubre propiedades de una clase a partir de sus convenciones. Por ejemplo, permite localizar el método <code>getPrecio()</code> sin escribir directamente su nombre. Esto se utiliza en algunas herramientas de interfaz gráfica, serialización y manejo de objetos.</p>
+<p>No debemos confundir introspección con persistencia o mapeo automático: el mapeo de esta guía se realiza explícitamente.</p>
+<p><a id="configuracion"></a></p>
+<h2>2. Continuar el proyecto</h2>
+<p>No modifiques Gradle, YAML, las credenciales, el controlador, <code>Configuracion</code>, <code>Conexion</code> ni <code>SqlScripts</code>. Continúa con <code>DriverManager</code> y <code>try-with-resources</code>.</p>
+<p>Ejecuta los ejemplos 2 y 4 de las guías anteriores. Para la demostración de reservas posterior, ejecuta también el ejemplo 8 si todavía no existe <code>reserva_stock</code>, o ejecuta su script de creación desde el cliente SQL. El ejemplo 14 de esta guía también crea esa tabla si falta.</p>
+<p>En esta etapa todos los archivos Java permanecen bajo el paquete <code>edu.ups.pap.u04</code>, igual que en 4.1. Se crean a medida que se avanza por los ejemplos. No se necesita mover los archivos existentes a otros paquetes.</p>
+<p><a id="ejemplos"></a></p>
+<h2>3. Ejemplos incrementales en Java</h2>
+<p>En <code>App.java</code> conserva los imports existentes y añade:</p>
+<pre><code class="language-java">import java.util.ArrayList;
+import java.util.List;
+</code></pre>
+<p>Amplía <code>main</code> incorporando los casos siguientes antes de <code>default</code> y modifica el mensaje de ese caso. No copies estos casos hasta que hayas agregado sus respectivos métodos si deseas compilar después de cada paso.</p>
+<pre><code class="language-java">case &quot;9&quot; -&gt; runEjemplo9();
+case &quot;10&quot; -&gt; runEjemplo10();
+case &quot;11&quot; -&gt; runEjemplo11();
+case &quot;12&quot; -&gt; runEjemplo12();
+case &quot;13&quot; -&gt; runEjemplo13();
+case &quot;14&quot; -&gt; runEjemplo14();
+default -&gt; throw new IllegalArgumentException(&quot;Elige un ejemplo del 1 al 14&quot;);
+</code></pre>
+<p><a id="ejemplo9"></a></p>
+<h3>3.1. Ejemplo 9 · Representar un producto con un JavaBean</h3>
+<h4><code>src/main/java/edu/ups/pap/u04/ProductoBean.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.math.BigDecimal;
+
+public class ProductoBean {
+    private long id;
+    private String codigo;
+    private String nombre;
+    private BigDecimal precio;
+    private int stock;
+    private String categoria;
+
+    public ProductoBean() {}
+
+    public long getId() {
+        return id;
+    }
+
+    public void setId(long id) {
+        if (id &lt;= 0) {
+            throw new IllegalArgumentException(&quot;ID inválido&quot;);
+        }
+        this.id = id;
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public void setCodigo(String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            throw new IllegalArgumentException(&quot;Código requerido&quot;);
+        }
+        this.codigo = codigo;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public void setNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException(&quot;Nombre requerido&quot;);
+        }
+        this.nombre = nombre;
+    }
+
+    public BigDecimal getPrecio() {
+        return precio;
+    }
+
+    public void setPrecio(BigDecimal precio) {
+        if (precio == null || precio.signum() &lt; 0) {
+            throw new IllegalArgumentException(&quot;Precio inválido&quot;);
+        }
+        this.precio = precio;
+    }
+
+    public int getStock() {
+        return stock;
+    }
+
+    public void setStock(int stock) {
+        if (stock &lt; 0) {
+            throw new IllegalArgumentException(&quot;Stock inválido&quot;);
+        }
+        this.stock = stock;
+    }
+
+    public String getCategoria() {
+        return categoria;
+    }
+
+    public void setCategoria(String categoria) {
+        if (categoria == null || categoria.isBlank()) {
+            throw new IllegalArgumentException(&quot;Categoría requerida&quot;);
+        }
+        this.categoria = categoria;
+    }
+
+    @Override
+    public String toString() {
+        return codigo + &quot; | &quot; + nombre + &quot; | &quot; +
+                precio + &quot; | &quot; + stock + &quot; | &quot; + categoria;
+    }
+}
+</code></pre>
+<p>Un objeto que representa una fila existente necesita un id positivo. Para crear un producto nuevo en la base no asignaremos manualmente el id: PostgreSQL lo genera.</p>
+<p>En <code>App.java</code> agrega:</p>
+<pre><code class="language-java">private static void runEjemplo9() {
+    System.out.println(&quot;Ejemplo 9 - JavaBeans&quot;);
+
+    // Objeto en memoria: todavía no se consulta ni modifica la base.
+    ProductoBean producto = new ProductoBean();
+    producto.setId(1);
+    producto.setCodigo(&quot;P001&quot;);
+    producto.setNombre(&quot;Cuaderno&quot;);
+    producto.setPrecio(new BigDecimal(&quot;3.50&quot;));
+    producto.setStock(20);
+    producto.setCategoria(&quot;Papelería&quot;);
+
+    System.out.println(producto);
+
+    // El setter rechaza el cambio y conserva el valor anterior.
+    try {
+        producto.setStock(-5);
+    } catch (IllegalArgumentException e) {
+        System.out.println(&quot;Error: &quot; + e.getMessage());
+    }
+
+    System.out.println(&quot;Stock conservado: &quot; + producto.getStock());
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;9&quot;
+</code></pre>
+<pre><code class="language-text">Ejemplo 9 - JavaBeans
+P001 | Cuaderno | 3.50 | 20 | Papelería
+Error: Stock inválido
+Stock conservado: 20
+</code></pre>
+<p><a id="ejemplo10"></a></p>
+<h3>3.2. Ejemplo 10 · Mapear ResultSet a una lista de objetos</h3>
+<p>Reutiliza la consulta JOIN de 4.2.1, pero ahora construye un objeto por cada fila. Todavía se realiza en <code>App.java</code> para observar el cambio respecto al ejemplo 4.</p>
+<pre><code class="language-java">private static void runEjemplo10() throws SQLException {
+    System.out.println(&quot;Ejemplo 10 - Mapeo JDBC a objetos&quot;);
+
+    String sql = &quot;&quot;&quot;
+            SELECT p.id, p.codigo, p.nombre, p.precio, p.stock,
+                   cat.nombre AS categoria
+            FROM producto p
+            JOIN categoria cat ON cat.id = p.categoria_id
+            WHERE cat.nombre = ?
+            ORDER BY p.codigo
+            &quot;&quot;&quot;;
+
+    List&lt;ProductoBean&gt; productos = new ArrayList&lt;&gt;();
+
+    try (Connection c = Conexion.abrir();
+         PreparedStatement p = c.prepareStatement(sql)) {
+
+        p.setString(1, &quot;Papelería&quot;);
+
+        try (ResultSet r = p.executeQuery()) {
+            while (r.next()) {
+                // Una instancia independiente por cada fila.
+                ProductoBean producto = new ProductoBean();
+                producto.setId(r.getLong(&quot;id&quot;));
+                producto.setCodigo(r.getString(&quot;codigo&quot;));
+                producto.setNombre(r.getString(&quot;nombre&quot;));
+                producto.setPrecio(r.getBigDecimal(&quot;precio&quot;));
+                producto.setStock(r.getInt(&quot;stock&quot;));
+                producto.setCategoria(r.getString(&quot;categoria&quot;));
+
+                productos.add(producto);
+            }
+        }
+    }
+
+    // Los recursos JDBC están cerrados, pero la lista sigue disponible.
+    productos.forEach(System.out::println);
+    System.out.println(&quot;Total de objetos: &quot; + productos.size());
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;10&quot;
+</code></pre>
+<p>Con los datos iniciales se obtienen Cuaderno y Lápiz. Sus precios y stock reflejan las modificaciones anteriores. Es importante crear el bean dentro del bucle para no reutilizar la misma instancia en todas las posiciones de la lista.</p>
+<p><a id="ejemplo11"></a></p>
+<h3>3.3. Ejemplo 11 · Crear un DTO y un mapper</h3>
+<p>Para un catálogo solo necesitamos código, nombre y precio. No es necesario transferir el identificador interno, el stock ni la categoría.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/ProductoDTO.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.math.BigDecimal;
+
+public record ProductoDTO(
+        String codigo,
+        String nombre,
+        BigDecimal precio
+) {}
+</code></pre>
+<h4><code>src/main/java/edu/ups/pap/u04/ProductoMapper.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+public final class ProductoMapper {
+    private ProductoMapper() {}
+
+    // Transforma la fila actual; no avanza ni cierra el ResultSet.
+    public static ProductoBean desdeFila(ResultSet r) throws SQLException {
+        ProductoBean producto = new ProductoBean();
+        producto.setId(r.getLong(&quot;id&quot;));
+        producto.setCodigo(r.getString(&quot;codigo&quot;));
+        producto.setNombre(r.getString(&quot;nombre&quot;));
+        producto.setPrecio(r.getBigDecimal(&quot;precio&quot;));
+        producto.setStock(r.getInt(&quot;stock&quot;));
+        producto.setCategoria(r.getString(&quot;categoria&quot;));
+        return producto;
+    }
+
+    // Selecciona solo la información que necesita el consumidor.
+    public static ProductoDTO aDTO(ProductoBean producto) {
+        return new ProductoDTO(
+                producto.getCodigo(),
+                producto.getNombre(),
+                producto.getPrecio()
+        );
+    }
+}
+</code></pre>
+<p><code>desdeFila()</code> centraliza el mapeo mostrado en el ejemplo 10. Se empleará en el DAO. <code>aDTO()</code> transforma el modelo en un objeto de transferencia.</p>
+<p>En <code>App.java</code>:</p>
+<pre><code class="language-java">private static void runEjemplo11() {
+    System.out.println(&quot;Ejemplo 11 - DTO y mapper&quot;);
+
+    ProductoBean producto = new ProductoBean();
+    producto.setId(1);
+    producto.setCodigo(&quot;P001&quot;);
+    producto.setNombre(&quot;Cuaderno&quot;);
+    producto.setPrecio(new BigDecimal(&quot;3.50&quot;));
+    producto.setStock(20);
+    producto.setCategoria(&quot;Papelería&quot;);
+
+    ProductoDTO dto = ProductoMapper.aDTO(producto);
+
+    System.out.println(dto);
+    System.out.println(&quot;Código del DTO: &quot; + dto.codigo());
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;11&quot;
+</code></pre>
+<pre><code class="language-text">Ejemplo 11 - DTO y mapper
+ProductoDTO[codigo=P001, nombre=Cuaderno, precio=3.50]
+Código del DTO: P001
+</code></pre>
+<p>Compara los accesores <code>getCodigo()</code> y <code>codigo()</code>. Una API REST también podría enviar un DTO como JSON utilizando su biblioteca de serialización; aquí no se necesita configurar una API ni un serializador.</p>
+<p><a id="ejemplo12"></a></p>
+<h3>3.4. Ejemplo 12 · Crear el DAO de productos</h3>
+<p>Extrae del ejemplo 10 la consulta y delega el mapeo a <code>ProductoMapper</code>. Para comenzar, crea un DAO de lectura que liste los productos de una categoría.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/ProductoDao.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.*;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class ProductoDao {
+
+    public List&lt;ProductoBean&gt; listarPorCategoria(Connection c, String categoria)
+            throws SQLException {
+
+        String sql = &quot;&quot;&quot;
+                SELECT p.id, p.codigo, p.nombre, p.precio, p.stock,
+                       cat.nombre AS categoria
+                FROM producto p
+                JOIN categoria cat ON cat.id = p.categoria_id
+                WHERE cat.nombre = ?
+                ORDER BY p.codigo
+                &quot;&quot;&quot;;
+
+        List&lt;ProductoBean&gt; productos = new ArrayList&lt;&gt;();
+
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, categoria);
+
+            try (ResultSet r = p.executeQuery()) {
+                while (r.next()) {
+                    productos.add(ProductoMapper.desdeFila(r));
+                }
+            }
+        }
+        return productos;
+    }
+
+    public Optional&lt;ProductoBean&gt; buscar(Connection c, String codigo)
+            throws SQLException {
+        String sql = &quot;&quot;&quot;
+                SELECT p.id, p.codigo, p.nombre, p.precio, p.stock,
+                       cat.nombre AS categoria
+                FROM producto p
+                JOIN categoria cat ON cat.id = p.categoria_id
+                WHERE p.codigo = ?
+                &quot;&quot;&quot;;
+
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, codigo);
+            try (ResultSet r = p.executeQuery()) {
+                return r.next()
+                        ? Optional.of(ProductoMapper.desdeFila(r))
+                        : Optional.empty();
+            }
+        }
+    }
+}
+</code></pre>
+<p>La consulta por código devuelve <code>Optional&lt;ProductoBean&gt;</code>: si existe una fila, contiene el objeto; si no existe, está vacío. El código es único en el esquema original, por lo que la consulta retorna como máximo una fila.</p>
+<p>En <code>App.java</code>:</p>
+<pre><code class="language-java">private static void runEjemplo12() throws SQLException {
+    System.out.println(&quot;Ejemplo 12 - DAO de productos&quot;);
+
+    ProductoDao dao = new ProductoDao();
+    List&lt;ProductoBean&gt; productos;
+
+    try (Connection c = Conexion.abrir()) {
+        productos = dao.listarPorCategoria(c, &quot;Papelería&quot;);
+        System.out.println(&quot;Búsqueda de P001: &quot; + dao.buscar(c, &quot;P001&quot;));
+        System.out.println(&quot;Búsqueda inexistente: &quot; + dao.buscar(c, &quot;NO-EXISTE&quot;));
+    }
+
+    productos.forEach(System.out::println);
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;12&quot;
+</code></pre>
+<p>El DAO encapsula JDBC; <code>App</code> todavía abre y cierra la conexión. Observa que el DAO no llama a <code>Conexion.abrir()</code> ni a <code>c.close()</code>.</p>
+<p><a id="ejemplo13"></a></p>
+<h3>3.5. Ejemplo 13 · Crear la capa de servicio</h3>
+<p>La aplicación necesita consumir un catálogo, pero no debe administrar los detalles de conexión, SQL ni mapeo del resultado. Introduce un servicio que coordine el DAO y el mapper.</p>
+<h4><code>src/main/java/edu/ups/pap/u04/ProductoServicio.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class ProductoServicio {
+
+    private final ProductoDao productos = new ProductoDao();
+
+    public List&lt;ProductoDTO&gt; listarCatalogo(String categoria)
+            throws SQLException {
+
+        List&lt;ProductoBean&gt; filas;
+        try (Connection c = Conexion.abrir()) {
+            filas = productos.listarPorCategoria(c, categoria);
+        }
+
+        // Los objetos ya son independientes de los recursos JDBC.
+        List&lt;ProductoDTO&gt; catalogo = new ArrayList&lt;&gt;();
+        for (ProductoBean producto : filas) {
+            catalogo.add(ProductoMapper.aDTO(producto));
+        }
+        return catalogo;
+    }
+
+    public Optional&lt;ProductoBean&gt; buscar(String codigo) throws SQLException {
+        try (Connection c = Conexion.abrir()) {
+            return productos.buscar(c, codigo);
+        }
+    }
+}
+</code></pre>
+<p>En <code>App.java</code>:</p>
+<pre><code class="language-java">private static void runEjemplo13() throws SQLException {
+    System.out.println(&quot;Ejemplo 13 - Capa de servicio&quot;);
+
+    ProductoServicio servicio = new ProductoServicio();
+
+    List&lt;ProductoDTO&gt; catalogo = servicio.listarCatalogo(&quot;Papelería&quot;);
+    catalogo.forEach(System.out::println);
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;13&quot;
+</code></pre>
+<p>El servicio devuelve exclusivamente la información necesaria para el catálogo. La aplicación ya no tiene que gestionar recursos JDBC para esta operación.</p>
+<p><a id="ejemplo14"></a></p>
+<h3>3.6. Ejemplo 14 · Refactorizar el CRUD y las transacciones</h3>
+<p>Ahora aplica la misma separación a las modificaciones y reservas implementadas en 4.2.1. No elimines los ejemplos 5, 6, 7 y 8, de forma que puedas comparar sus implementaciones originales con la refactorización.</p>
+<h4>Paso 1 · Completar <code>ProductoDao.java</code></h4>
+<p>Agrega los siguientes métodos dentro de la clase existente, antes de su llave final. Conserva los métodos de lectura.</p>
+<pre><code class="language-java">public boolean insertar(Connection c, String codigo, String nombre,
+                        BigDecimal precio, int stock, long categoriaId)
+        throws SQLException {
+    String sql = &quot;&quot;&quot;
+            INSERT INTO producto(codigo, nombre, precio, stock, categoria_id)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (codigo) DO NOTHING
+            &quot;&quot;&quot;;
+
+    try (PreparedStatement p = c.prepareStatement(sql)) {
+        p.setString(1, codigo);
+        p.setString(2, nombre);
+        p.setBigDecimal(3, precio);
+        p.setInt(4, stock);
+        p.setLong(5, categoriaId);
+        return p.executeUpdate() == 1;
+    }
+}
+
+public boolean actualizar(Connection c, String codigo, BigDecimal precio, int stock)
+        throws SQLException {
+    String sql = &quot;UPDATE producto SET precio = ?, stock = ? WHERE codigo = ?&quot;;
+    try (PreparedStatement p = c.prepareStatement(sql)) {
+        p.setBigDecimal(1, precio);
+        p.setInt(2, stock);
+        p.setString(3, codigo);
+        return p.executeUpdate() == 1;
+    }
+}
+
+public boolean eliminar(Connection c, String codigo) throws SQLException {
+    String sql = &quot;DELETE FROM producto WHERE codigo = ?&quot;;
+    try (PreparedStatement p = c.prepareStatement(sql)) {
+        p.setString(1, codigo);
+        return p.executeUpdate() == 1;
+    }
+}
+
+public boolean descontarStock(Connection c, String codigo, int cantidad)
+        throws SQLException {
+    String sql = &quot;&quot;&quot;
+            UPDATE producto
+            SET stock = stock - ?
+            WHERE codigo = ? AND stock &gt;= ?
+            &quot;&quot;&quot;;
+    try (PreparedStatement p = c.prepareStatement(sql)) {
+        p.setInt(1, cantidad);
+        p.setString(2, codigo);
+        p.setInt(3, cantidad);
+        return p.executeUpdate() == 1;
+    }
+}
+</code></pre>
+<h4>Paso 2 · Crear <code>CategoriaDao.java</code></h4>
+<p>Este DAO localiza la clave foránea de una categoría. A diferencia del INSERT ... SELECT del ejemplo 5, la operación de búsqueda ahora se encuentra en un DAO especializado.</p>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.*;
+import java.util.OptionalLong;
+
+public class CategoriaDao {
+
+    public OptionalLong buscarId(Connection c, String nombre)
+            throws SQLException {
+
+        String sql = &quot;SELECT id FROM categoria WHERE nombre = ?&quot;;
+
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, nombre);
+            try (ResultSet r = p.executeQuery()) {
+                return r.next() ? OptionalLong.of(r.getLong(&quot;id&quot;))
+                        : OptionalLong.empty();
+            }
+        }
+    }
+}
+</code></pre>
+<h4>Paso 3 · Crear <code>ReservaDao.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04;
+
+import java.sql.*;
+
+public class ReservaDao {
+
+    public void insertar(Connection c, String codigo, int cantidad)
+            throws SQLException {
+        String sql = &quot;&quot;&quot;
+                INSERT INTO reserva_stock(producto_id, cantidad)
+                SELECT id, ? FROM producto WHERE codigo = ?
+                &quot;&quot;&quot;;
+
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            p.setInt(1, cantidad);
+            p.setString(2, codigo);
+            if (p.executeUpdate() != 1) {
+                throw new SQLException(&quot;No se registró la reserva&quot;);
+            }
+        }
+    }
+}
+</code></pre>
+<h4>Paso 4 · Completar <code>ProductoServicio.java</code></h4>
+<p>Agrega los siguientes atributos debajo de <code>productos</code>:</p>
+<pre><code class="language-java">private final CategoriaDao categorias = new CategoriaDao();
+private final ReservaDao reservas = new ReservaDao();
+</code></pre>
+<p>Agrega los métodos siguientes dentro de la clase:</p>
+<pre><code class="language-java">public boolean crear(String codigo, String nombre, BigDecimal precio,
+                     int stock, String categoria) throws SQLException {
+
+    // Reglas de los datos antes de acceder a la base.
+    if (codigo == null || codigo.isBlank() || nombre == null || nombre.isBlank()
+            || categoria == null || categoria.isBlank()) {
+        throw new IllegalArgumentException(&quot;Código, nombre y categoría requeridos&quot;);
+    }
+    validarPrecioStock(precio, stock);
+
+    try (Connection c = Conexion.abrir()) {
+        c.setAutoCommit(false);
+
+        try {
+            long categoriaId = categorias.buscarId(c, categoria)
+                    .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Categoría inexistente&quot;));
+
+            boolean creado = productos.insertar(
+                    c, codigo, nombre, precio, stock, categoriaId);
+            c.commit();
+            return creado;
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        }
+    }
+}
+
+public boolean actualizar(String codigo, BigDecimal precio, int stock)
+        throws SQLException {
+    validarPrecioStock(precio, stock);
+    try (Connection c = Conexion.abrir()) {
+        return productos.actualizar(c, codigo, precio, stock);
+    }
+}
+
+public boolean eliminar(String codigo) throws SQLException {
+    try (Connection c = Conexion.abrir()) {
+        return productos.eliminar(c, codigo);
+    }
+}
+
+public boolean reservar(String codigo, int cantidad) throws SQLException {
+    if (cantidad &lt;= 0) {
+        throw new IllegalArgumentException(&quot;Cantidad inválida&quot;);
+    }
+
+    // El servicio controla los límites de la transacción.
+    try (Connection c = Conexion.abrir()) {
+        c.setAutoCommit(false);
+
+        try {
+            // Los dos DAO reciben exactamente la misma conexión.
+            if (!productos.descontarStock(c, codigo, cantidad)) {
+                c.rollback();
+                return false;
+            }
+
+            reservas.insertar(c, codigo, cantidad);
+            c.commit();
+            return true;
+
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        }
+    }
+}
+
+private static void validarPrecioStock(BigDecimal precio, int stock) {
+    if (precio == null || precio.signum() &lt; 0 || stock &lt; 0) {
+        throw new IllegalArgumentException(&quot;Precio o stock inválido&quot;);
+    }
+}
+</code></pre>
+<p>En las operaciones simples de actualización y eliminación, la conexión utiliza confirmación automática. En las operaciones compuestas, el servicio controla la transacción. No debe abrirse una conexión distinta dentro de cada DAO para una misma reserva.</p>
+<p>El parámetro <code>stock</code> de la actualización representa una corrección administrativa del inventario; una reserva no usa esa operación para descontar stock. Para reservas se utiliza la actualización condicionada de <code>descontarStock()</code>.</p>
+<h4>Paso 5 · Demostrar el servicio desde <code>App.java</code></h4>
+<pre><code class="language-java">private static void runEjemplo14() throws Exception {
+    System.out.println(&quot;Ejemplo 14 - CRUD y reservas con DAO y servicio&quot;);
+
+    // Preparar el esquema de reservas si falta.
+    try (Connection c = Conexion.abrir()) {
+        SqlScripts.ejecutar(c, &quot;/db/05-reserva.sql&quot;);
+    }
+
+    ProductoServicio servicio = new ProductoServicio();
+
+    // Usar un código único para no modificar los productos iniciales.
+    String codigo = &quot;E&quot; + java.util.UUID.randomUUID()
+            .toString().replace(&quot;-&quot;, &quot;&quot;).substring(0, 12);
+
+    boolean creado = servicio.crear(codigo, &quot;Regla&quot;,
+            new BigDecimal(&quot;1.50&quot;), 10, &quot;Papelería&quot;);
+
+    if (!creado) {
+        throw new IllegalStateException(&quot;Código de prueba duplicado&quot;);
+    }
+
+    try {
+        System.out.println(&quot;Creado: &quot; + servicio.buscar(codigo).orElseThrow());
+
+        System.out.println(&quot;Actualizado: &quot; +
+                servicio.actualizar(codigo, new BigDecimal(&quot;1.75&quot;), 12));
+
+        System.out.println(&quot;Nuevo estado: &quot; + servicio.buscar(codigo).orElseThrow());
+
+    } finally {
+        // Este producto temporal no tiene reservas relacionadas.
+        System.out.println(&quot;Eliminado: &quot; + servicio.eliminar(codigo));
+    }
+
+    // Probar la reserva de un producto original, no del temporal eliminado.
+    System.out.println(&quot;Reserva P001: &quot; + servicio.reservar(&quot;P001&quot;, 2));
+    System.out.println(&quot;Stock actual: &quot; +
+            servicio.buscar(&quot;P001&quot;).map(ProductoBean::getStock).orElse(-1));
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;14&quot;
+</code></pre>
+<p>La salida debe mostrar el producto temporal creado y luego actualizado, su eliminación y el resultado de la reserva. Si P001 existe y dispone de al menos dos unidades, la reserva se confirma y su stock disminuye en dos. Si no tiene unidades suficientes, se devuelve <code>false</code>. La reserva válida queda registrada; repetir el ejemplo vuelve a descontar stock.</p>
+<p>Comprueba ambas tablas con las consultas de verificación del ejemplo 8. Así se observa que separar las responsabilidades no cambia las reglas del CRUD ni de la transacción.</p>
+<h3>3.7. Ampliación opcional · Introspección</h3>
+<p>Agrega temporalmente las siguientes líneas al final de <code>runEjemplo9()</code>, donde existe la variable <code>producto</code>, y añade <code>throws Exception</code> a la firma del método:</p>
+<pre><code class="language-java">var propiedades = java.beans.Introspector
+        .getBeanInfo(ProductoBean.class, Object.class)
+        .getPropertyDescriptors();
+
+for (var propiedad : propiedades) {
+    if (propiedad.getReadMethod() != null) {
+        System.out.println(propiedad.getName() + &quot;=&quot;
+                + propiedad.getReadMethod().invoke(producto));
+    }
+}
+</code></pre>
+<p>El límite <code>Object.class</code> excluye la propiedad derivada de <code>getClass()</code>. <code>getReadMethod()</code> obtiene el getter e <code>invoke()</code> lo ejecuta sobre el objeto. No se requieren dependencias, pues JavaBeans forma parte del JDK.</p>
+<h3>3.8. Estructura al finalizar</h3>
+<pre><code class="language-text">src/main/
+├── java/edu/ups/pap/u04/
+│   ├── App.java
+│   ├── Configuracion.java
+│   ├── Conexion.java
+│   ├── SqlScripts.java
+│   ├── ProductoBean.java
+│   ├── ProductoDTO.java
+│   ├── ProductoMapper.java
+│   ├── ProductoDao.java
+│   ├── CategoriaDao.java
+│   ├── ReservaDao.java
+│   └── ProductoServicio.java
+└── resources/
+    ├── application.yml
+    └── db/
+        ├── 01-categoria.sql
+        ├── 02-producto.sql
+        ├── 03-categorias.sql
+        ├── 04-productos.sql
+        └── 05-reserva.sql
+</code></pre>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Clase</th>
+<th>Responsabilidad final</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>App</td>
+<td>Ejecutar los ejemplos y mostrar resultados.</td>
+</tr>
+<tr>
+<td>Configuracion y Conexion</td>
+<td>Cargar propiedades y abrir conexiones JDBC.</td>
+</tr>
+<tr>
+<td>ProductoBean</td>
+<td>Representar los datos de una consulta.</td>
+</tr>
+<tr>
+<td>ProductoDTO</td>
+<td>Transferir los campos del catálogo.</td>
+</tr>
+<tr>
+<td>ProductoMapper</td>
+<td>Realizar mapeos de datos.</td>
+</tr>
+<tr>
+<td>ProductoDao, CategoriaDao y ReservaDao</td>
+<td>Ejecutar SQL y manejar sus sentencias/resultados.</td>
+</tr>
+<tr>
+<td>ProductoServicio</td>
+<td>Coordinar operaciones, conexiones y reglas de negocio.</td>
+</tr>
+</tbody></table></div>
+<p>En un proyecto más grande se pueden separar clases en paquetes <code>model</code>, <code>dto</code>, <code>mapper</code>, <code>dao</code>, <code>service</code> y <code>config</code>. No es un requisito para esta práctica; mover las clases exigiría actualizar sus paquetes e imports.</p>
+<p><a id="otros"></a></p>
+<h2>4. Otros lenguajes</h2>
+<p>La representación y validación de propiedades también existe en otros ecosistemas, aunque JavaBeans es una convención de Java.</p>
+<p><strong>Python:</strong> una clase puede controlar la asignación mediante <code>property</code>.</p>
+<pre><code class="language-python">class Producto:
+    def __init__(self, precio):
+        self.precio = precio
+
+    @property
+    def precio(self):
+        return self._precio
+
+    @precio.setter
+    def precio(self, valor):
+        if valor &lt; 0:
+            raise ValueError(&quot;Precio inválido&quot;)
+        self._precio = valor
+</code></pre>
+<p><strong>TypeScript:</strong> los métodos get y set permiten validar asignaciones.</p>
+<pre><code class="language-typescript">class Producto {
+    private valor = 0;
+
+    get precio(): number { return this.valor; }
+
+    set precio(nuevo: number) {
+        if (nuevo &lt; 0) throw new Error(&quot;Precio inválido&quot;);
+        this.valor = nuevo;
+    }
+}
+</code></pre>
+<p>Los patrones DAO y DTO pueden aplicarse en diferentes lenguajes, independientemente de su mecanismo de propiedades.</p>
+<p><a id="practica"></a></p>
+<h2>5. PC4.2.2 · Práctica de clase</h2>
+<ol>
+<li>Implementa y ejecuta los ejemplos 9 a 14.</li>
+<li>Añade un método <code>listarPorRangoPrecio()</code> en <code>ProductoDao</code>, reutilizando el mapper. Expón el catálogo filtrado mediante el servicio y verifica los DTO devueltos.</li>
+<li>Verifica las validaciones del bean mediante un precio negativo, un nombre vacío y stock negativo. Comprueba que conservan el estado anterior.</li>
+<li>Comprueba una operación CRUD completa a través de <code>ProductoServicio</code>. Verifica una categoría inexistente, un código duplicado y una búsqueda sin resultados.</li>
+<li>Prueba una reserva válida y otra con stock insuficiente. Simula temporalmente un error en <code>ReservaDao</code> después del descuento, comprueba el rollback con una consulta SQL y restaura el código correcto.</li>
+<li>Explica cuáles son las responsabilidades de <code>App</code>, el bean, el DTO, el mapper, los DAO y el servicio. Compara el ejemplo 8 con el ejemplo 14.</li>
+</ol>
+<p><strong>Ampliación opcional:</strong> añade una propiedad descripción mediante una migración SQL y actualiza las consultas, el bean y el mapper. Decide si el catálogo necesita exponer esa propiedad.</p>
+<p>En <code>evidencias/PC4.2.2.md</code> registra archivos modificados, comandos, salidas válidas e inválidas, consultas de verificación y enlace al commit. No subas credenciales.</p>
 <pre><code class="language-bash">git status
 git add src evidencias
-git commit -m &quot;feat(pc4.2b): javabeans-y-transferencia-de-datos&quot;
+git commit -m &quot;feat(pc4.2.2): javabeans-dto-dao-y-servicios&quot;
 git push
 git log -1 --format=%H
 </code></pre>
-<p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
-<ul>
-<li>JavaBeans define convenciones de propiedades.</li>
-<li>Los setters deben preservar las reglas del objeto.</li>
-<li>La introspección descubre las propiedades del Bean.</li>
-<li>Bean, DTO, entidad y record describen conceptos distintos.</li>
-</ul>
-<h2>Referencias técnicas</h2>
-<ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">JDBC, Java 25</a></li>
-<li><a href="https://jdbc.postgresql.org/documentation/">PostgreSQL JDBC</a></li>
-<li><a href="https://db.apache.org/jdo/">Apache JDO</a></li>
-<li><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/guide.html">DataNucleus JDO</a></li>
-</ul>
+<p><a id="esencial"></a></p>
+<h2>6. Lo esencial</h2>
+<p>Un JavaBean representa propiedades; un DTO selecciona datos que se transfieren. El mapper construye objetos a partir de filas y transforma modelos en DTO. Los DAO concentran SQL, el servicio administra la conexión y las transacciones. JDBC sigue siendo el mecanismo de acceso subyacente.</p>
+<p>El siguiente tema mostrará una alternativa: en lugar de escribir manualmente las sentencias CRUD, se utilizará una API de persistencia de objetos.</p>
+<p><a id="referencias"></a></p>
+<h2>7. Referencias</h2>
+<p><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/beans/package-summary.html">API JavaBeans de Java 25</a><br><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/beans/Introspector.html">Introspector</a><br><a href="https://docs.oracle.com/en/java/javase/25/language/records.html">Records de Java</a><br><a href="https://github.com/PabloT18/icc-ppw-frameworks-backend/blob/main/spring-boot/05_repositorios_persistencia.md">Guía de repositorios y persistencia</a><br><a href="https://gist.github.com/PabloT18/5a9b6b23ee4a7434146347f50cbe0812">Guía de Java y Gradle</a><br><a href="https://gist.github.com/PabloT18/462fbf924e11fe9a8e5c560c17a12218">Guía de PostgreSQL con Docker y clientes</a><br><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">API JDBC de Java 25</a><br><a href="https://www.postgresql.org/docs/current/">Documentación PostgreSQL</a></p>
 
       
   <nav class="article-nav" aria-label="Recursos del contenido">

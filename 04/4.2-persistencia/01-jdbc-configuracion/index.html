@@ -39,128 +39,559 @@
     <a href="../02-javabeans/index.html">Siguiente</a>
   </nav>
       <h1>Programación Aplicada</h1>
-<h2>4.2a. JDBC, Gradle y configuración YAML</h2>
-<p><img src="../../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
-<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 4. Conexión a bases de datos<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p> · <a href="presentacion.pptx">Presentación editable</a></p>
+<h2>4.2.1. JDBC, Gradle y configuración YAML · Operaciones CRUD</h2>
+<p><strong>Autor</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad</strong> 4. Conexión a bases de datos<br><strong>Caso de trabajo</strong> Inventario de una librería</p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>CampusMonitor debe sustituir datos en memoria por consultas a PostgreSQL. En este punto aparecen un controlador JDBC y una biblioteca de configuración, por lo que Gradle pasa a gestionar versiones y ejecución.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../../4.1-modelo-relacional/index.html">4.1</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><a id="concepto-1"></a></p>
-<h3>1.1. API JDBC y controlador</h3>
-<p>JDBC define interfaces estándar como Connection, PreparedStatement y ResultSet. El controlador implementa la comunicación con un motor concreto. El driver PostgreSQL se declara como dependencia de ejecución en Gradle. Los controladores JDBC modernos se registran mediante el mecanismo de servicios, por lo que normalmente no hace falta Class.forName.</p>
-<p>Una URL JDBC identifica el controlador y el destino. jdbc:postgresql://localhost:5432/campus describe motor, host, puerto y base. No es una URL web. Usuario, contraseña, conectividad, permisos y configuración TLS deben corresponder al servidor. Una URL correcta no garantiza acceso a una base existente.</p>
-<p><a id="concepto-2"></a></p>
-<h3>1.2. Conexiones y cierre de recursos</h3>
-<p>Connection representa una sesión con el motor. Abrir y cerrar una conexión por cada registro puede ser costoso. Para esta introducción se utiliza una conexión por operación o lote, siempre con try-with-resources. Más adelante puede emplearse un pool, manteniendo el mismo principio de devolver la conexión al terminar.</p>
-<p>No compartas indiscriminadamente una Connection entre hilos. Su estado transaccional y sus operaciones pueden interferir. Connection, Statement y ResultSet tienen ciclos de vida relacionados. Cierra primero resultados y sentencias y después la conexión; la estructura anidada de try-with-resources hace visible ese orden.</p>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. Gradle Kotlin DSL y versiones fijas</h3>
-<p>build.gradle.kts declara plugins, repositorios, toolchain y dependencias. La toolchain fija Java 25 para compilar y ejecutar los ejemplos. El Gradle Wrapper permite usar la misma versión de Gradle en todos los equipos, sin depender de una instalación global después de generarlo.</p>
-<p>Las unidades iniciales pueden ejecutarse con java ruta/ClaseDemo.java porque solo utilizan el JDK. Desde esta unidad, el driver y YAML requieren un classpath gestionado. Las versiones están fijadas y se incluye un documento de versiones verificadas. No uses rangos latest ni actualices dependencias durante una entrega sin volver a comprobar compatibilidad.</p>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. application.yaml y variables de entorno</h3>
-<p>Java SE no carga application.yaml automáticamente. La clase Config del proyecto lee ese recurso utilizando SnakeYAML Engine y extrae valores escalares. El programa combina configuración base con variables PAP_DB_URL, PAP_DB_USER y PAP_DB_PASSWORD. No se incluye la contraseña en el repositorio.</p>
-<p>El ejemplo verifica tipos y propiedades obligatorias y muestra el motor conectado sin imprimir secretos. Los límites del parser restringen alias y tamaño. No interpreta etiquetas para construir clases arbitrarias. El nombre application.yaml es una convención del proyecto, no implica que la aplicación use Spring Boot.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
+<ol>
+<li><a href="#conceptos">Conceptos</a></li>
+<li><a href="#configuracion">Proyecto y configuración paso a paso</a></li>
+<li><a href="#ejemplos">Ejemplos incrementales en Java</a></li>
+<li><a href="#otros">Otros lenguajes</a></li>
+<li><a href="#practica">Práctica de clase</a></li>
+<li><a href="#esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
+</ol>
 <hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>CampusMonitor debe sustituir datos en memoria por consultas a PostgreSQL. En este punto aparecen un controlador JDBC y una biblioteca de configuración, por lo que Gradle pasa a gestionar versiones y ejecución.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/JdbcDemo.java">JdbcDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.u04;
-import edu.ups.pap.comun.Config;
-import java.sql.*;
-public class JdbcDemo {
-    public static void main(String[] args) throws SQLException {
-        try (Connection c = Config.abrir()) {
-            DatabaseMetaData meta = c.getMetaData();
-            System.out.println(&quot;Motor: &quot; + meta.getDatabaseProductName());
-            try (PreparedStatement p = c.prepareStatement(&quot;SELECT 1 AS estado&quot;);
-                 ResultSet r = p.executeQuery()) {
-                if(r.next()) System.out.println(&quot;Conexión: &quot; + r.getInt(&quot;estado&quot;));
+<p><strong>Continuidad.</strong> Continúa el proyecto de <a href="../../4.1-modelo-relacional/index.html">4.1. Modelo relacional y SQL</a>. En esa etapa se configuró JDBC, Gradle y YAML, se ejecutaron scripts para crear tablas y cargar datos iniciales y se realizó una consulta de agrupación. En esta sección se implementa por primera vez el CRUD programático: consultas y modificaciones cuyos valores se proporcionan desde Java.</p>
+<p><strong>Objetivo.</strong> Ejecutar operaciones CRUD seguras mediante JDBC, interpretar sus resultados y agrupar modificaciones relacionadas en una transacción, sin incorporar nuevas dependencias.</p>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<h3>1.1. JDBC y el controlador</h3>
+<p>JDBC es la API de Java para comunicarse con bases de datos relacionales. El controlador PostgreSQL implementa las interfaces de JDBC y se comunica con el servidor.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Responsabilidad</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DriverManager</code></td>
+<td>Establecer una conexión física utilizando una URL JDBC y credenciales.</td>
+</tr>
+<tr>
+<td><code>Connection</code></td>
+<td>Representar una sesión con la base de datos.</td>
+</tr>
+<tr>
+<td><code>Statement</code></td>
+<td>Ejecutar una sentencia SQL sin parámetros enlazados.</td>
+</tr>
+<tr>
+<td><code>PreparedStatement</code></td>
+<td>Ejecutar una sentencia con parámetros.</td>
+</tr>
+<tr>
+<td><code>ResultSet</code></td>
+<td>Recorrer las filas devueltas por una consulta.</td>
+</tr>
+<tr>
+<td><code>SQLException</code></td>
+<td>Representar errores de acceso a la base de datos.</td>
+</tr>
+</tbody></table></div>
+<p>La clase <code>Conexion</code> de 4.1 llama a <code>DriverManager.getConnection()</code>. No se modifica su implementación. Cada operación abre su conexión y la cierra al finalizar.</p>
+<h3>1.2. Ciclo de vida de los recursos</h3>
+<p>Una conexión crea sentencias y una sentencia SELECT devuelve un resultado. Estos recursos deben cerrarse, incluso si ocurre una excepción. <code>try-with-resources</code> realiza el cierre automático en orden inverso a su declaración.</p>
+<pre><code class="language-java">try (Connection c = Conexion.abrir();
+     PreparedStatement p = c.prepareStatement(&quot;SELECT nombre FROM categoria&quot;);
+     ResultSet r = p.executeQuery()) {
+
+    while (r.next()) {
+        System.out.println(r.getString(&quot;nombre&quot;));
+    }
+}
+</code></pre>
+<p>El cursor del <code>ResultSet</code> comienza antes de la primera fila; <code>next()</code> avanza y devuelve si existe una fila disponible. Los métodos <code>getString()</code>, <code>getInt()</code>, <code>getLong()</code> y <code>getBigDecimal()</code> recuperan valores con su tipo correspondiente.</p>
+<p>No debe mantenerse una conexión global abierta ni compartirse una conexión entre hilos sin un diseño específico. Los pools de conexiones se estudiarán como una ampliación de infraestructura, no como requisito para estos ejemplos.</p>
+<h3>1.3. Consultas parametrizadas y SQL Injection</h3>
+<p>Cuando un dato procede de una interfaz, un archivo o un argumento, no debe concatenarse para construir un predicado SQL.</p>
+<pre><code class="language-java">// Incorrecto: el contenido de codigo puede alterar la estructura SQL.
+String sql = &quot;SELECT nombre FROM producto WHERE codigo = &#39;&quot; + codigo + &quot;&#39;&quot;;
+</code></pre>
+<p>En cambio, una consulta preparada especifica la estructura SQL y entrega los valores por separado:</p>
+<pre><code class="language-java">String sql = &quot;SELECT nombre FROM producto WHERE codigo = ?&quot;;
+try (PreparedStatement p = c.prepareStatement(sql)) {
+    p.setString(1, codigo);
+    try (ResultSet r = p.executeQuery()) {
+        while (r.next()) {
+            System.out.println(r.getString(&quot;nombre&quot;));
+        }
+    }
+}
+</code></pre>
+<p>Los parámetros se numeran desde 1. El controlador interpreta los datos como valores, no como instrucciones. Los nombres de tablas, columnas y palabras clave no pueden sustituirse por <code>?</code>. Si deben variar, elige entre identificadores expresamente permitidos.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Método</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setString(1, codigo)</code></td>
+<td>Enlazar texto.</td>
+</tr>
+<tr>
+<td><code>setInt(2, stock)</code></td>
+<td>Enlazar un entero.</td>
+</tr>
+<tr>
+<td><code>setLong(3, id)</code></td>
+<td>Enlazar un identificador entero largo.</td>
+</tr>
+<tr>
+<td><code>setBigDecimal(4, precio)</code></td>
+<td>Enlazar un decimal exacto.</td>
+</tr>
+<tr>
+<td><code>executeQuery()</code></td>
+<td>Ejecutar SELECT y devolver un ResultSet.</td>
+</tr>
+<tr>
+<td><code>executeUpdate()</code></td>
+<td>Ejecutar INSERT, UPDATE y DELETE y devolver el número de filas afectadas.</td>
+</tr>
+</tbody></table></div>
+<p>Se utiliza <code>BigDecimal</code> para representar precios sin la aproximación binaria de <code>float</code> o <code>double</code>. Construye valores monetarios con cadenas, por ejemplo <code>new BigDecimal(&quot;1.50&quot;)</code>.</p>
+<h3>1.4. Operaciones CRUD desde Java</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Operación</th>
+<th>SQL</th>
+<th>Finalidad en la aplicación</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Create</td>
+<td>INSERT</td>
+<td>Registrar un producto.</td>
+</tr>
+<tr>
+<td>Read</td>
+<td>SELECT</td>
+<td>Consultar los productos existentes.</td>
+</tr>
+<tr>
+<td>Update</td>
+<td>UPDATE</td>
+<td>Cambiar precio o existencias de un producto.</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>DELETE</td>
+<td>Eliminar un producto identificado.</td>
+</tr>
+</tbody></table></div>
+<p>En 4.1 ya se utilizaron sentencias INSERT dentro de archivos de inicialización. Ahora la aplicación suministra los valores de cada operación mediante JDBC, verifica el número de filas afectadas y decide qué hacer con el resultado. No es necesario crear un archivo SQL para cada modificación.</p>
+<p>Una modificación que afecta cero filas no implica necesariamente un error SQL: puede significar que el código no existe, que una condición no se cumple o que se ha ignorado un conflicto. En cambio, violar una restricción de la base puede producir una <code>SQLException</code>.</p>
+<h3>1.5. Relaciones y restricciones</h3>
+<p>La tabla <code>producto</code> contiene una clave foránea <code>categoria_id</code>. Para consultar el nombre de la categoría se utiliza JOIN. Para insertar un producto es necesario identificar una categoría existente.</p>
+<p>El esquema creado en 4.1 protege el código único, los campos obligatorios, los precios y las existencias no negativas. La base de datos debe mantener estas restricciones incluso si la aplicación valida los datos.</p>
+<h3>1.6. Transacciones</h3>
+<p>Una transacción agrupa operaciones que deben confirmarse juntas. Normalmente JDBC inicia una conexión con confirmación automática, de modo que cada sentencia de modificación se confirma al completarse. Para agrupar varias sentencias:</p>
+<ol>
+<li>Abrir una conexión.</li>
+<li>Desactivar la confirmación automática con <code>setAutoCommit(false)</code>.</li>
+<li>Ejecutar todas las sentencias sobre esa misma conexión.</li>
+<li>Ejecutar <code>commit()</code> si todas las operaciones cumplen sus condiciones.</li>
+<li>Ejecutar <code>rollback()</code> si alguna operación falla.</li>
+<li>Cerrar la conexión.</li>
+</ol>
+<p>En el ejemplo de reserva, se debe descontar stock y registrar la reserva en una misma transacción. La actualización condicionada por el stock disponible evita realizar un descuento que dejaría existencias negativas, incluso si otra transacción modifica el mismo producto.</p>
+<p><a id="configuracion"></a></p>
+<h2>2. Continuar el proyecto</h2>
+<h3>2.1. Infraestructura existente</h3>
+<p>Conserva los archivos de 4.1:</p>
+<ul>
+<li><code>build.gradle.kts</code> y <code>settings.gradle.kts</code>.</li>
+<li>Gradle Wrapper, JDK y controlador PostgreSQL existentes.</li>
+<li><code>.env</code>, <code>.env.example</code> y <code>application.yml</code>.</li>
+<li><code>Configuracion.java</code>, <code>Conexion.java</code> y <code>SqlScripts.java</code>.</li>
+<li>Los cuatro recursos SQL y los métodos <code>runEjemplo1()</code>, <code>runEjemplo2()</code> y <code>runEjemplo3()</code>.</li>
+</ul>
+<p>Las dependencias de 4.1 son suficientes:</p>
+<pre><code class="language-kotlin">dependencies {
+    implementation(&quot;org.yaml:snakeyaml:2.5&quot;)
+    implementation(&quot;io.github.cdimascio:dotenv-java:3.2.0&quot;)
+    runtimeOnly(&quot;org.postgresql:postgresql:42.7.8&quot;)
+}
+</code></pre>
+<p>No reemplaces todo el archivo Gradle: conserva el plugin <code>application</code>, la toolchain, <code>options.release.set(17)</code>, la clase principal y el directorio de trabajo que configuraste en 4.1. No se necesita HikariCP ni ninguna nueva configuración de logging.</p>
+<p>La clase de conexión sigue funcionando así:</p>
+<pre><code class="language-java">public static Connection abrir() throws SQLException {
+    Configuracion config = Configuracion.cargar();
+    return DriverManager.getConnection(
+            config.url(), config.usuario(), config.clave());
+}
+</code></pre>
+<h3>2.2. Verificar la base existente</h3>
+<p>Desde la raíz del proyecto:</p>
+<pre><code class="language-bash">./gradlew run --args=&quot;1&quot;
+./gradlew run --args=&quot;2&quot;
+./gradlew run --args=&quot;3&quot;
+</code></pre>
+<p>En Windows utiliza <code>.\gradlew.bat</code> en lugar de <code>./gradlew</code>. Ejecuta el ejemplo 2 para disponer del esquema y los datos iniciales. Recuerda que volver a ejecutar los scripts de 4.1 no restaura el precio ni el stock de los productos existentes.</p>
+<h3>2.3. Crear la tabla de reservas</h3>
+<p>Agrega un único recurso para el ejemplo de transacciones.</p>
+<h4><code>src/main/resources/db/05-reserva.sql</code></h4>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS reserva_stock (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    producto_id BIGINT NOT NULL REFERENCES producto(id),
+    cantidad INTEGER NOT NULL CHECK (cantidad &gt; 0),
+    creada_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+</code></pre>
+<p>La relación obliga a registrar reservas de productos existentes; <code>CHECK</code> exige cantidades positivas. La tabla se crea en el ejemplo 8 antes de iniciar la transacción de reserva.</p>
+<h3>2.4. Estructura al finalizar</h3>
+<pre><code class="language-text">src/main/
+├── java/edu/ups/pap/u04/
+│   ├── App.java                # añadir ejemplos 4 a 8
+│   ├── Configuracion.java      # sin cambios
+│   ├── Conexion.java           # sin cambios
+│   └── SqlScripts.java         # sin cambios
+└── resources/
+    ├── application.yml
+    └── db/
+        ├── 01-categoria.sql
+        ├── 02-producto.sql
+        ├── 03-categorias.sql
+        ├── 04-productos.sql
+        └── 05-reserva.sql        # nuevo
+</code></pre>
+<p><a id="ejemplos"></a></p>
+<h2>3. Ejemplos incrementales en Java</h2>
+<p>En <code>src/main/java/edu/ups/pap/u04/App.java</code> conserva <code>import java.sql.*;</code> y añade:</p>
+<pre><code class="language-java">import java.math.BigDecimal;
+</code></pre>
+<p>Reemplaza únicamente el método <code>main</code>. Mantén todos los métodos de 4.1.</p>
+<pre><code class="language-java">public static void main(String[] args) throws Exception {
+    String ejemplo = args.length == 0 ? &quot;1&quot; : args[0];
+    switch (ejemplo) {
+        case &quot;1&quot; -&gt; runEjemplo1();
+        case &quot;2&quot; -&gt; runEjemplo2();
+        case &quot;3&quot; -&gt; runEjemplo3();
+        case &quot;4&quot; -&gt; runEjemplo4();
+        case &quot;5&quot; -&gt; runEjemplo5();
+        case &quot;6&quot; -&gt; runEjemplo6();
+        case &quot;7&quot; -&gt; runEjemplo7();
+        case &quot;8&quot; -&gt; runEjemplo8();
+        default -&gt; throw new IllegalArgumentException(&quot;Elige un ejemplo del 1 al 8&quot;);
+    }
+}
+</code></pre>
+<p>Agrega los métodos siguientes dentro de <code>App</code>. Cada ejemplo conserva los anteriores y no requiere clases DAO ni servicios todavía.</p>
+<p><a id="ejemplo4"></a></p>
+<h3>3.1. Ejemplo 4 · SELECT con parámetros</h3>
+<p>Consulta los productos de una categoría. A diferencia de la consulta de agrupación de 4.1, aquí el valor de búsqueda se proporciona desde Java.</p>
+<pre><code class="language-java">private static void runEjemplo4() throws SQLException {
+    System.out.println(&quot;Ejemplo 4 - Consulta parametrizada&quot;);
+    String categoria = &quot;Papelería&quot;;
+
+    String sql = &quot;&quot;&quot;
+            SELECT p.codigo, p.nombre, p.precio, p.stock
+            FROM producto p
+            JOIN categoria c ON c.id = p.categoria_id
+            WHERE c.nombre = ?
+            ORDER BY p.codigo
+            &quot;&quot;&quot;;
+
+    try (Connection c = Conexion.abrir();
+         PreparedStatement p = c.prepareStatement(sql)) {
+
+        // El valor se entrega separado de la estructura SQL.
+        p.setString(1, categoria);
+
+        try (ResultSet r = p.executeQuery()) {
+            while (r.next()) {
+                System.out.printf(&quot;%s | %s | %s | %d%n&quot;,
+                        r.getString(&quot;codigo&quot;),
+                        r.getString(&quot;nombre&quot;),
+                        r.getBigDecimal(&quot;precio&quot;),
+                        r.getInt(&quot;stock&quot;));
             }
         }
     }
 }
 </code></pre>
-<p><strong>Dependencia compartida:</strong> <a href="../../../demostraciones/src/main/java/edu/ups/pap/comun/Config.java">Config.java</a>. El archivo contiene la implementación completa y se compila junto con los ejemplos.</p>
-<h3>2.2. Ejecución</h3>
-<p>Con el proyecto Gradle de demostraciones:</p>
-<pre><code class="language-bash">cd demostraciones
-./gradlew runDemo -Pdemo=4.2a
+<pre><code class="language-bash">./gradlew run --args=&quot;4&quot;
 </code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. Ejecuta cada demostración desde una terminal nueva o vuelve a la raíz antes de cambiar de contenido.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">Con la configuración de demostración: Motor: H2 y Conexión: 1. Con PAP_DB_URL configurada a PostgreSQL muestra Motor: PostgreSQL.
+<p>Con los datos iniciales:</p>
+<pre><code class="language-text">Ejemplo 4 - Consulta parametrizada
+P001 | Cuaderno | 3.50 | 20
+P002 | Lápiz | 0.75 | 40
 </code></pre>
-<ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
-</ol>
-<hr>
-<p><a id="pc"></a></p>
-<h2>3. PC4.2a · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Migra CampusMonitor a Gradle Kotlin DSL conservando los paquetes y PCs anteriores. Incorpora el Wrapper y fija Java 25.</li>
-<li>Implementa configuración YAML con sustitución explícita por variables de entorno y prueba una conexión PostgreSQL. No subas contraseñas.</li>
-<li>Agrega un comando diagnostico-bd que consulte metadatos y ejecute SELECT 1. Diferencia error de configuración y SQLException.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p>Cambia <code>categoria</code> por <code>&quot;Oficina&quot;</code>, <code>&quot;Accesorios&quot;</code> o un nombre inexistente. Un resultado vacío es válido y el bucle no se ejecutará. Prueba un nombre que contenga comillas sencillas para comprobar que se trata como texto.</p>
+<p><a id="ejemplo5"></a></p>
+<h3>3.2. Ejemplo 5 · INSERT con parámetros</h3>
+<p>Inserta una regla identificada con el código de demostración <code>P004</code>. La categoría se localiza a través de su nombre. Se utiliza <code>INSERT ... SELECT</code> para obtener su identificador en una sola sentencia.</p>
+<pre><code class="language-java">private static void runEjemplo5() throws SQLException {
+    System.out.println(&quot;Ejemplo 5 - Insertar producto&quot;);
+
+    String sql = &quot;&quot;&quot;
+            INSERT INTO producto(codigo, nombre, precio, stock, categoria_id)
+            SELECT ?, ?, ?, ?, id
+            FROM categoria
+            WHERE nombre = ?
+            ON CONFLICT (codigo) DO NOTHING
+            &quot;&quot;&quot;;
+
+    try (Connection c = Conexion.abrir();
+         PreparedStatement p = c.prepareStatement(sql)) {
+
+        p.setString(1, &quot;P004&quot;);
+        p.setString(2, &quot;Regla&quot;);
+        p.setBigDecimal(3, new BigDecimal(&quot;1.50&quot;));
+        p.setInt(4, 15);
+        p.setString(5, &quot;Papelería&quot;);
+
+        int filas = p.executeUpdate();
+        System.out.println(&quot;Filas insertadas: &quot; + filas);
+    }
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;5&quot;
+./gradlew run --args=&quot;4&quot;
+</code></pre>
+<p>Resultado de la primera inserción si existe Papelería y P004 no existe: <code>Filas insertadas: 1</code>. La consulta muestra la nueva Regla con precio 1.50 y stock 15. Si repites el ejemplo, PostgreSQL ignora el código duplicado y devuelve cero filas. Si la categoría no existe, el SELECT tampoco aporta una fila para insertar. Una aplicación real puede distinguir estas situaciones mediante validaciones y reglas explícitas.</p>
+<p><a id="ejemplo6"></a></p>
+<h3>3.3. Ejemplo 6 · UPDATE con parámetros</h3>
+<p>Modifica el precio y el stock del producto creado en el ejemplo 5.</p>
+<pre><code class="language-java">private static void runEjemplo6() throws SQLException {
+    System.out.println(&quot;Ejemplo 6 - Actualizar producto&quot;);
+
+    String sql = &quot;&quot;&quot;
+            UPDATE producto
+            SET precio = ?, stock = ?
+            WHERE codigo = ?
+            &quot;&quot;&quot;;
+
+    try (Connection c = Conexion.abrir();
+         PreparedStatement p = c.prepareStatement(sql)) {
+
+        p.setBigDecimal(1, new BigDecimal(&quot;2.00&quot;));
+        p.setInt(2, 25);
+        p.setString(3, &quot;P004&quot;);
+
+        int filas = p.executeUpdate();
+        System.out.println(&quot;Filas actualizadas: &quot; + filas);
+    }
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;6&quot;
+./gradlew run --args=&quot;4&quot;
+</code></pre>
+<p>Si P004 existe, la salida indica una fila actualizada y la consulta muestra precio 2.00, stock 25. Si no existe, devuelve cero. No omitas el WHERE en operaciones que deben afectar un único registro.</p>
+<p><a id="ejemplo7"></a></p>
+<h3>3.4. Ejemplo 7 · DELETE con parámetros</h3>
+<p>Elimina el producto de demostración, no los productos iniciales.</p>
+<pre><code class="language-java">private static void runEjemplo7() throws SQLException {
+    System.out.println(&quot;Ejemplo 7 - Eliminar producto&quot;);
+
+    String sql = &quot;DELETE FROM producto WHERE codigo = ?&quot;;
+
+    try (Connection c = Conexion.abrir();
+         PreparedStatement p = c.prepareStatement(sql)) {
+
+        p.setString(1, &quot;P004&quot;);
+
+        int filas = p.executeUpdate();
+        System.out.println(&quot;Filas eliminadas: &quot; + filas);
+    }
+}
+</code></pre>
+<pre><code class="language-bash">./gradlew run --args=&quot;7&quot;
+./gradlew run --args=&quot;4&quot;
+</code></pre>
+<p>Si P004 existe y no está referenciado por otras filas, se elimina y se obtiene 1. Una segunda ejecución devuelve 0. Si existen reservas relacionadas, la clave foránea impide su eliminación; no se debe desactivar la restricción para resolver ese error.</p>
+<p><a id="ejemplo8"></a></p>
+<h3>3.5. Ejemplo 8 · Reserva con transacción</h3>
+<p>Una reserva requiere dos cambios:</p>
+<ul>
+<li>Descontar la cantidad solicitada del stock del producto.</li>
+<li>Insertar una fila en <code>reserva_stock</code>.</li>
+</ul>
+<pre><code class="language-mermaid">flowchart TD
+    A[Iniciar transacción] --&gt; B[UPDATE condicionado por stock]
+    B --&gt; C{Una fila afectada}
+    C --&gt;|No| D[Rollback y reserva rechazada]
+    C --&gt;|Sí| E[INSERT de la reserva]
+    E --&gt; F{Inserción correcta}
+    F --&gt;|Sí| G[Commit]
+    F --&gt;|No| H[Rollback y excepción]
+</code></pre>
+<pre><code class="language-java">private static void runEjemplo8() throws Exception {
+    System.out.println(&quot;Ejemplo 8 - Reservar existencias&quot;);
+
+    String codigo = &quot;P001&quot;;
+    int cantidad = 2;
+
+    // Validación antes de acceder a la base.
+    if (cantidad &lt;= 0) {
+        throw new IllegalArgumentException(&quot;Cantidad inválida&quot;);
+    }
+
+    String sqlDescontar = &quot;&quot;&quot;
+            UPDATE producto
+            SET stock = stock - ?
+            WHERE codigo = ? AND stock &gt;= ?
+            &quot;&quot;&quot;;
+
+    String sqlReserva = &quot;&quot;&quot;
+            INSERT INTO reserva_stock(producto_id, cantidad)
+            SELECT id, ? FROM producto WHERE codigo = ?
+            &quot;&quot;&quot;;
+
+    try (Connection c = Conexion.abrir()) {
+        // Crear la tabla de reservas con autoCommit activo.
+        SqlScripts.ejecutar(c, &quot;/db/05-reserva.sql&quot;);
+
+        // Ambas operaciones siguientes comparten una única conexión.
+        c.setAutoCommit(false);
+
+        try {
+            // Operación 1: descontar solo si hay suficientes unidades.
+            try (PreparedStatement p = c.prepareStatement(sqlDescontar)) {
+                p.setInt(1, cantidad);
+                p.setString(2, codigo);
+                p.setInt(3, cantidad);
+
+                if (p.executeUpdate() != 1) {
+                    c.rollback();
+                    System.out.println(&quot;Producto inexistente o stock insuficiente&quot;);
+                    return;
+                }
+            }
+
+            // Operación 2: registrar la reserva del mismo producto.
+            try (PreparedStatement p = c.prepareStatement(sqlReserva)) {
+                p.setInt(1, cantidad);
+                p.setString(2, codigo);
+
+                if (p.executeUpdate() != 1) {
+                    throw new SQLException(&quot;No se registró la reserva&quot;);
+                }
+            }
+
+            // Confirmar únicamente cuando las dos operaciones terminan.
+            c.commit();
+            System.out.println(&quot;Reserva realizada: &quot; + cantidad + &quot; unidades&quot;);
+
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        }
+    }
+}
+</code></pre>
+<p>Ejecuta:</p>
+<pre><code class="language-bash">./gradlew run --args=&quot;4&quot;
+./gradlew run --args=&quot;8&quot;
+./gradlew run --args=&quot;4&quot;
+</code></pre>
+<p>Comprueba desde tu cliente PostgreSQL:</p>
+<pre><code class="language-sql">SELECT codigo, stock FROM producto WHERE codigo = &#39;P001&#39;;
+
+SELECT p.codigo, r.cantidad, r.creada_en
+FROM reserva_stock r
+JOIN producto p ON p.id = r.producto_id
+WHERE p.codigo = &#39;P001&#39;
+ORDER BY r.id;
+</code></pre>
+<p>Si P001 tenía 20 unidades, una reserva correcta deja 18 unidades y registra una nueva reserva de 2. Cada ejecución exitosa vuelve a descontar stock. Cambia <code>cantidad</code> por una cantidad superior al stock para comprobar que no hay modificaciones. Cambia temporalmente la línea <code>p.setInt(1, cantidad)</code> de la <strong>segunda</strong> sentencia por <code>p.setInt(1, -1)</code>: la restricción CHECK provoca un error y el rollback debe revertir también el descuento. Restablece el código después de la prueba.</p>
+<h3>3.6. Secuencia completa</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
-<th>Comportamiento requerido</th>
+<th>Ejemplo</th>
+<th>Aprendizaje</th>
+<th>Resultado en la base</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Configuración PostgreSQL válida</td>
-<td>SELECT 1 responde</td>
+<td>1 a 3</td>
+<td>Conexión, scripts y consulta agrupada</td>
+<td>Esquema preparado</td>
 </tr>
 <tr>
-<td>Contraseña incorrecta</td>
-<td>Error de autenticación sin revelar secreto</td>
+<td>4</td>
+<td>SELECT parametrizado</td>
+<td>Sin modificaciones</td>
 </tr>
 <tr>
-<td>application.yaml ausente</td>
-<td>Error claro de configuración</td>
+<td>5</td>
+<td>INSERT</td>
+<td>Crea P004 si no existe</td>
+</tr>
+<tr>
+<td>6</td>
+<td>UPDATE</td>
+<td>Modifica P004</td>
+</tr>
+<tr>
+<td>7</td>
+<td>DELETE</td>
+<td>Elimina P004 si no está referenciado</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Transacción</td>
+<td>Reserva unidades de P001 o revierte</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC4.2a.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
-<h3>3.3. Commits de la actividad</h3>
+<p>Ejecuta 5, 6 y 7 en ese orden para observar el ciclo de vida del producto. Usa el ejemplo 4 después de cada modificación.</p>
+<p><a id="otros"></a></p>
+<h2>4. Otros lenguajes</h2>
+<p>La parametrización también se utiliza fuera de Java. Estos fragmentos son referencias comparativas; no requieren instalar otras bibliotecas en el proyecto de Java.</p>
+<p><strong>Python con psycopg</strong>, usando una conexión ya abierta:</p>
+<pre><code class="language-python">with conexion.cursor() as cursor:
+    cursor.execute(
+        &quot;SELECT codigo, nombre FROM producto WHERE codigo = %s&quot;,
+        (&quot;P001&quot;,)
+    )
+    print(cursor.fetchall())
+</code></pre>
+<p><strong>TypeScript con pg</strong>, usando un cliente ya conectado:</p>
+<pre><code class="language-typescript">const resultado = await cliente.query(
+    &quot;SELECT codigo, nombre FROM producto WHERE codigo = $1&quot;,
+    [&quot;P001&quot;]
+);
+console.log(resultado.rows);
+</code></pre>
+<p>Los recursos y las transacciones se deben gestionar según la biblioteca utilizada.</p>
+<p><a id="practica"></a></p>
+<h2>5. PC4.2.1 · Práctica de clase</h2>
+<p>Continúa el proyecto de 4.1 sin incorporar dependencias adicionales.</p>
+<ol>
+<li>Implementa y ejecuta los ejemplos 4 a 8.</li>
+<li>Amplía la consulta para filtrar productos por rango de precio mediante dos parámetros de tipo <code>BigDecimal</code>.</li>
+<li>Registra un nuevo producto con un código propio, verifica el resultado con SELECT, modifica su precio y elimínalo. Documenta las filas afectadas y prueba un código inexistente.</li>
+<li>Verifica tres escenarios de reserva: cantidad válida, stock insuficiente y error al registrar la reserva. Para cada uno registra el stock y el número de reservas antes y después. Valida también una cantidad no positiva.</li>
+<li>Comprueba que una contraseña incorrecta o una variable de entorno ausente produce un error. Registra el diagnóstico sin exponer secretos y restablece tu configuración.</li>
+</ol>
+<p>En <code>evidencias/PC4.2.1.md</code> registra archivos modificados, comandos, entradas, salidas, resultados SQL y enlace al commit. No subas <code>.env</code>.</p>
 <pre><code class="language-bash">git status
 git add src evidencias
-git commit -m &quot;feat(pc4.2a): jdbc-gradle-y-configuracion-yaml&quot;
+git commit -m &quot;feat(pc4.2.1): jdbc-crud-y-transacciones&quot;
 git push
 git log -1 --format=%H
 </code></pre>
-<p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
+<p><a id="esencial"></a></p>
+<h2>6. Lo esencial</h2>
 <ul>
-<li>JDBC es la API; el driver se comunica con el motor.</li>
-<li>try-with-resources cierra los recursos incluso ante errores.</li>
-<li>Gradle administra el classpath y fija las dependencias.</li>
-<li>Java SE necesita código explícito para cargar YAML.</li>
+<li>JDBC permite ejecutar SQL usando la conexión configurada en 4.1.</li>
+<li><code>PreparedStatement</code> separa instrucciones y valores.</li>
+<li><code>ResultSet</code> recupera datos y <code>executeUpdate()</code> informa las filas afectadas.</li>
+<li><code>try-with-resources</code> garantiza el cierre de recursos.</li>
+<li>Una transacción confirma o revierte conjuntamente operaciones realizadas en una misma conexión.</li>
+<li>En el siguiente apartado transformaremos los resultados en objetos y separaremos el SQL de la aplicación.</li>
 </ul>
-<h2>Referencias técnicas</h2>
-<ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">JDBC, Java 25</a></li>
-<li><a href="https://jdbc.postgresql.org/documentation/">PostgreSQL JDBC</a></li>
-<li><a href="https://db.apache.org/jdo/">Apache JDO</a></li>
-<li><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/guide.html">DataNucleus JDO</a></li>
-</ul>
+<p><a id="referencias"></a></p>
+<h2>7. Referencias</h2>
+<p><a href="https://gist.github.com/PabloT18/5a9b6b23ee4a7434146347f50cbe0812">Guía de Java y Gradle</a><br><a href="https://gist.github.com/PabloT18/462fbf924e11fe9a8e5c560c17a12218">Guía de PostgreSQL con Docker y clientes</a><br><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">API JDBC de Java 25</a><br><a href="https://www.postgresql.org/docs/current/">Documentación PostgreSQL</a><br><a href="https://jdbc.postgresql.org/documentation/">Controlador JDBC PostgreSQL</a><br><a href="https://docs.gradle.org/9.1.0/release-notes.html">Guía de Gradle 9.1</a></p>
 
       
   <nav class="article-nav" aria-label="Recursos del contenido">

@@ -39,139 +39,761 @@
     <a href="../../4.3-resultset-rowset/index.html">Siguiente</a>
   </nav>
       <h1>Programación Aplicada</h1>
-<h2>4.2c. Java Data Objects</h2>
-<p><img src="../../../assets/logos/ups-computacion.png" alt="UPS · Carrera de Computación"></p>
-<p><strong>Autor:</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad:</strong> 4. Conexión a bases de datos<br><strong>Proyecto de trabajo:</strong> CampusMonitor</p>
-<p> · <a href="presentacion.pptx">Presentación editable</a></p>
+<h2>4.2.3. Java Data Objects · Persistencia de objetos</h2>
+<p><strong>Autor</strong> Ing. Pablo Torres, Mgtr.<br><strong>Unidad</strong> 4. Conexión a bases de datos<br><strong>Caso de trabajo</strong> Inventario de una librería</p>
 <hr>
-<h2>1. Conceptos y ejemplos</h2>
-<h3>Contexto</h3>
-<p>El programa analítico incluye Java Data Objects. Este contenido implementa una persistencia mínima con JDO para compararla con JDBC, manteniendo JDBC como ruta principal de CampusMonitor.</p>
-<h3>Antes de empezar</h3>
-<p>Recupera el avance de <a href="../02-javabeans/index.html">4.2b</a>. Conserva sus comandos y evidencias. Revisa el ejemplo completo antes de implementar la PC. Las demostraciones del material se ejecutan separadas del proyecto personal.</p>
-<p><a id="concepto-1"></a></p>
-<h3>1.1. Estándar JDO y proveedor</h3>
-<p>JDO define una API de persistencia de objetos independiente de una implementación específica. PersistenceManagerFactory crea administradores y PersistenceManager trabaja con objetos persistentes dentro de un contexto. Una implementación como DataNucleus proporciona el comportamiento y el acceso al almacenamiento.</p>
-<p>JDO no es JDBC ni JPA. JDBC trabaja con sentencias SQL, filas y conexiones. JDO administra estados de objetos y puede apoyarse en distintos tipos de almacenamiento según el proveedor. La abstracción no elimina el diseño del esquema ni los costos de consultas, carga de relaciones y transacciones.</p>
-<p><a id="concepto-2"></a></p>
-<h3>1.2. Metadatos, identidad y enhancement</h3>
-<p>Las clases persistentes necesitan metadatos que indiquen identidad y campos persistidos. @PersistenceCapable marca la clase y @PrimaryKey identifica su clave de aplicación en el ejemplo. El proveedor puede requerir enhancement de bytecode para seguir cambios y transiciones de estado.</p>
-<p>El subproyecto jdo-demo compila su pequeño modelo a bytecode Java 17 y ejecuta el enhancer de DataNucleus antes de arrancar con Java 25. Esa separación limita el modelo a una versión de bytecode compatible con el proveedor utilizado; no cambia el JDK base de CampusMonitor. El procedimiento está declarado en Gradle y debe repetirse cuando cambia la clase persistente.</p>
-<p><a id="concepto-3"></a></p>
-<h3>1.3. Transacciones y ciclo de vida</h3>
-<p>La transacción comienza antes de makePersistent y confirma con commit. Si algo falla y sigue activa, se revierte con rollback. Después de cerrar PersistenceManager, algunos objetos pueden no permitir acceso a campos no cargados. Si el resultado debe salir del contexto, define una estrategia de separación o transformación a DTO.</p>
-<p>El ejemplo persiste una lectura, termina el primer administrador y abre otro para recuperarla por identidad. Así evita confundir la referencia original en memoria con una consulta al almacenamiento. Se utiliza una base H2 aislada para esta comparación y no se reemplaza el esquema PostgreSQL del proyecto principal.</p>
-<p><a id="concepto-4"></a></p>
-<h3>1.4. Comparación de responsabilidades</h3>
-<p>Con JDBC escribes SQL y realizas el mapeo. Con JDO defines metadatos y trabajas con la API de objetos, aunque aún debes controlar transacciones y recursos. Un proveedor agrega dependencias, configuración y pasos de construcción. La elección depende del tipo de aplicación y de la experiencia del equipo.</p>
-<p>La PC debe demostrar persistencia y lectura posterior, identificar los archivos que requiere el proveedor y explicar qué parte reemplaza al mapeo manual. No basta con instanciar una clase anotada: sin proveedor, enhancement cuando corresponda y transacción confirmada, no hay persistencia demostrada.</p>
-<h3>Mapa de conceptos</h3>
-<p><img src="assets/guia-visual.svg" alt="Resumen visual" class="zoomable-diagram medium"></p>
-<hr>
-<p><a id="demostracion"></a></p>
-<h2>2. Demostración guiada</h2>
-<h3>2.1. Problema y contrato</h3>
-<p>El programa analítico incluye Java Data Objects. Este contenido implementa una persistencia mínima con JDO para compararla con JDBC, manteniendo JDBC como ruta principal de CampusMonitor.</p>
-<p>La implementación siguiente es una demostración resuelta. La PC de la sección 3 requiere desarrollar una ampliación propia sobre CampusMonitor.</p>
-<p><strong>Archivo completo:</strong> <a href="ejemplos/JdoDemo.java">JdoDemo.java</a>.</p>
-<pre><code class="language-java">package edu.ups.pap.jdo;
-import javax.jdo.*;
-import java.util.*;
-public class JdoDemo {
-    public static void main(String[] args) {
-        Map&lt;String,String&gt; p = new HashMap&lt;&gt;();
-        p.put(&quot;javax.jdo.PersistenceManagerFactoryClass&quot;,&quot;org.datanucleus.api.jdo.JDOPersistenceManagerFactory&quot;);
-        p.put(&quot;javax.jdo.option.ConnectionDriverName&quot;,&quot;org.h2.Driver&quot;);
-        p.put(&quot;javax.jdo.option.ConnectionURL&quot;,&quot;jdbc:h2:mem:jdo;DB_CLOSE_DELAY=-1&quot;);
-        p.put(&quot;javax.jdo.option.ConnectionUserName&quot;,&quot;sa&quot;);
-        p.put(&quot;javax.jdo.option.ConnectionPassword&quot;,&quot;&quot;);
-        p.put(&quot;datanucleus.schema.autoCreateAll&quot;,&quot;true&quot;);
-        PersistenceManagerFactory pmf=JDOHelper.getPersistenceManagerFactory(p);
-        try {
-            PersistenceManager pm=pmf.getPersistenceManager();
-            Transaction tx=pm.currentTransaction();
-            try {tx.begin();pm.makePersistent(new JdoLectura(1,23.5));tx.commit();}
-            finally {if(tx.isActive())tx.rollback();pm.close();}
-            pm=pmf.getPersistenceManager();tx=pm.currentTransaction();
-            try {
-                tx.begin();
-                JdoLectura lectura=pm.getObjectById(JdoLectura.class,1L);
-                System.out.println(&quot;Lectura JDO: &quot;+lectura.getValor());tx.commit();
-            } finally {if(tx.isActive())tx.rollback();pm.close();}
-        } finally {pmf.close();}
-    }
-}
-</code></pre>
-<p><strong>Modelo persistente completo:</strong> <a href="ejemplos/JdoLectura.java">JdoLectura.java</a>. El subproyecto incluye API, proveedor y tarea de enhancement.</p>
-<h3>2.2. Ejecución</h3>
-<p>Desde <code>demostraciones</code>:</p>
-<pre><code class="language-bash">./gradlew :jdo-demo:run
-</code></pre>
-<p>En Windows usa <code>gradlew.bat</code>. La tarea de ejecución aplica primero el enhancement del modelo.</p>
-<h3>2.3. Resultado y lectura de la ejecución</h3>
-<pre><code class="language-text">Lectura JDO: 23.5. El proveedor también puede escribir mensajes de inicialización en stderr.
-</code></pre>
+<p><a id="indice"></a></p>
+<h2>Índice</h2>
 <ol>
-<li>Identifica los datos iniciales y las precondiciones que la demostración valida.</li>
-<li>Sigue las llamadas desde <code>main</code> o <code>loop</code> y relaciona las operaciones con los conceptos de la sección 1.</li>
-<li>Contrasta el resultado con la salida esperada del ejemplo. Si el orden es concurrente, compara la invariante y no el orden de impresión.</li>
-<li>Cambia un dato del ejemplo y predice el resultado antes de ejecutarlo. Registra cualquier diferencia y su causa.</li>
+<li><a href="#conceptos">Conceptos</a></li>
+<li><a href="#configuracion">Proyecto y configuración paso a paso</a></li>
+<li><a href="#ejemplos">Ejemplos incrementales en Java</a></li>
+<li><a href="#otros">Otros lenguajes</a></li>
+<li><a href="#practica">Práctica de clase</a></li>
+<li><a href="#esencial">Lo esencial</a></li>
+<li><a href="#referencias">Referencias</a></li>
 </ol>
 <hr>
-<p><a id="pc"></a></p>
-<h2>3. PC4.2c · Práctica de clase</h2>
-<h3>3.1. Ampliación del proyecto</h3>
-<p>Esta actividad se resuelve en tu repositorio <code>icc-pap-campusmonitor-apellido</code>. Mantén la funcionalidad anterior. No reemplaces tu solución con los archivos de demostración del material.</p>
-<ol>
-<li>Ejecuta jdo-demo y comprueba que el modelo recibe enhancement antes de la ejecución. Conserva el proyecto principal con JDBC.</li>
-<li>Añade unidad a JdoLectura y consulta una lectura desde un segundo PersistenceManager. Prueba rollback y demuestra que no queda la nueva identidad.</li>
-<li>Escribe una comparación con JDBC sobre mapeo, configuración, transacciones y dependencia del proveedor.</li>
-</ol>
-<h3>3.2. Comprobación y evidencia</h3>
-<p>Prueba los casos de esta sección y registra entradas, salida real y explicación. Incluye una ejecución normal y un caso de error. La evidencia debe permitir repetir el resultado desde el commit entregado.</p>
+<p><strong>Continuidad.</strong> Continúa el proyecto de <a href="../02-javabeans/index.html">4.2.2</a>. En 4.1 configuramos PostgreSQL y JDBC; en 4.2.1 implementamos CRUD y transacciones manuales; en 4.2.2 construimos modelos, DTO, mappers, DAO y servicios. Ahora estudiaremos una alternativa que automatiza parte de la persistencia: Java Data Objects, JDO.</p>
+<p><strong>Objetivo.</strong> Comprender cómo un proveedor JDO persiste y recupera objetos, administra su estado y coordina transacciones. Comparar ese mecanismo con el CRUD JDBC de las etapas anteriores.</p>
+<p>La parte práctica de JDO incorpora sus propias dependencias y un paso adicional de compilación. Se mantiene aislada en un subproyecto para que el inventario JDBC continúe funcionando sin cambios. Si el tiempo de clase es limitado, los conceptos y la demostración del docente pueden priorizarse sobre la instalación individual del proveedor.</p>
+<p><a id="conceptos"></a></p>
+<h2>1. Conceptos</h2>
+<h3>1.1. De JDBC a la persistencia de objetos</h3>
+<p>Con JDBC, el programador abre una conexión, escribe SQL, enlaza parámetros, recorre resultados y construye instancias de las clases. En 4.2.2 encapsulamos estas tareas en los DAO.</p>
+<p>Java Data Objects define una API de persistencia orientada a objetos. Un proveedor implementa esa API, interpreta los metadatos de las clases y administra la comunicación con el almacenamiento. El proveedor utilizado en este apartado es DataNucleus.</p>
+<pre><code class="language-mermaid">flowchart TD
+    A[Aplicación JDBC] --&gt; B[DAO: SQL y parámetros]
+    B --&gt; C[Mapper: filas a objetos]
+    C --&gt; D[(PostgreSQL)]
+    E[Aplicación JDO] --&gt; F[PersistenceManager]
+    F --&gt; G[DataNucleus: metadatos y persistencia]
+    G --&gt; D
+</code></pre>
+<p>En el ejemplo JDO la aplicación no define manualmente las sentencias INSERT, SELECT, UPDATE y DELETE de cada objeto. El proveedor las genera según el modelo y la operación solicitada. No obstante, el diseño de la base, sus restricciones, la demarcación de transacciones y las reglas de negocio siguen siendo importantes.</p>
+<h3>1.2. API JDO y proveedor</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
-<th>Caso que debes revisar</th>
-<th>Comportamiento requerido</th>
+<th>Componente</th>
+<th>Responsabilidad</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Persistir y abrir otro administrador</td>
-<td>Valor recuperado por identidad</td>
+<td>JDO</td>
+<td>API que define operaciones y metadatos de persistencia.</td>
 </tr>
 <tr>
-<td>Rollback de nueva lectura</td>
-<td>Identidad no encontrada después</td>
+<td>DataNucleus</td>
+<td>Implementa JDO y accede al almacenamiento.</td>
 </tr>
 <tr>
-<td>Clase sin enhancement</td>
-<td>Identifica el error del proveedor y reconstruye</td>
+<td><code>PersistenceManagerFactory</code></td>
+<td>Crea administradores de persistencia y gestiona recursos del proveedor.</td>
+</tr>
+<tr>
+<td><code>PersistenceManager</code></td>
+<td>Administra objetos persistentes dentro de un contexto de trabajo.</td>
+</tr>
+<tr>
+<td><code>Transaction</code></td>
+<td>Controla la confirmación o reversión de un conjunto de operaciones.</td>
+</tr>
+<tr>
+<td><code>JDOHelper</code></td>
+<td>Permite construir la fábrica a partir de propiedades de configuración.</td>
 </tr>
 </tbody></table></div>
-<p>En <code>evidencias/PC4.2c.md</code> agrega: cambio realizado, archivos principales, comandos de ejecución, tabla de pruebas y enlace al commit final. No añadas una rúbrica a esta PC.</p>
-<h3>3.3. Commits de la actividad</h3>
+<p>La fábrica se crea una vez para la demostración y se cierra al terminar. Cada operación abre su propio administrador y lo cierra cuando concluye. No se necesita crear una infraestructura Singleton ni un pool para la práctica.</p>
+<h3>1.3. Modelo persistente e identidad</h3>
+<p>Una clase persistente contiene metadatos que permiten al proveedor relacionar sus atributos con una estructura del almacenamiento.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Anotación</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@PersistenceCapable</code></td>
+<td>Declara que la clase puede ser administrada por JDO y permite indicar su tabla.</td>
+</tr>
+<tr>
+<td><code>@PrimaryKey</code></td>
+<td>Identifica la propiedad que forma la clave de aplicación.</td>
+</tr>
+<tr>
+<td><code>@Column</code></td>
+<td>Establece la correspondencia con la columna de la base de datos.</td>
+</tr>
+</tbody></table></div>
+<p>En esta guía <code>ProductoJdo</code> utiliza el código como identidad de aplicación. El modelo se ha simplificado para centrarse en las operaciones de persistencia. Se mantiene una tabla independiente, <code>producto_jdo</code>, por lo que no se modifica la tabla <code>producto</code> del inventario JDBC, su clave numérica, las categorías ni las reservas.</p>
+<h3>1.4. Enhancement</h3>
+<p>DataNucleus requiere preparar el bytecode de las clases persistentes mediante un proceso de enhancement. Este proceso se ejecuta sobre las clases compiladas y permite al proveedor realizar el seguimiento del estado de los objetos.</p>
+<pre><code class="language-mermaid">flowchart LR
+    A[ProductoJdo.java] --&gt; B[Compilación]
+    B --&gt; C[ProductoJdo.class]
+    C --&gt; D[Enhancement]
+    D --&gt; E[Ejecución JDO]
+</code></pre>
+<p>El subproyecto incorpora una tarea Gradle para ejecutar el enhancer antes de la tarea <code>run</code>. Si cambias la clase persistente, debes volver a compilarla y ejecutar el enhancement. Si ejecutas directamente la clase desde el IDE sin pasar por esa tarea, la clase podría no estar preparada para persistencia.</p>
+<h3>1.5. CRUD y ciclo de vida de los objetos</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Operación</th>
+<th>JDBC manual</th>
+<th>JDO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Crear</td>
+<td>INSERT con parámetros</td>
+<td><code>makePersistent(objeto)</code></td>
+</tr>
+<tr>
+<td>Leer</td>
+<td>SELECT y mapeo</td>
+<td><code>getObjectById(Clase.class, id)</code></td>
+</tr>
+<tr>
+<td>Actualizar</td>
+<td>UPDATE parametrizado</td>
+<td>Modificar un objeto persistente dentro de la transacción</td>
+</tr>
+<tr>
+<td>Eliminar</td>
+<td>DELETE parametrizado</td>
+<td><code>deletePersistent(objeto)</code></td>
+</tr>
+<tr>
+<td>Confirmar</td>
+<td><code>Connection.commit()</code></td>
+<td><code>Transaction.commit()</code></td>
+</tr>
+<tr>
+<td>Revertir</td>
+<td><code>Connection.rollback()</code></td>
+<td><code>Transaction.rollback()</code></td>
+</tr>
+</tbody></table></div>
+<p>Un objeto construido con <code>new</code> todavía es transitorio. Cuando el administrador lo incorpora mediante <code>makePersistent()</code>, pasa a ser administrado. El proveedor puede detectar cambios en sus atributos mientras se encuentra en el contexto de persistencia. La transacción confirma esos cambios o los revierte.</p>
+<p>Los métodos de una entidad administrada deben utilizarse dentro del contexto apropiado. Para devolver datos a la aplicación después de cerrar el administrador, podemos copiarlos a un DTO, tal como hicimos en 4.2.2.</p>
+<h3>1.6. Transacciones</h3>
+<p>El flujo de trabajo de una operación JDO es similar al de JDBC:</p>
+<ol>
+<li>Solicitar un <code>PersistenceManager</code> a la fábrica.</li>
+<li>Obtener su transacción actual.</li>
+<li>Iniciar la transacción con <code>begin()</code>.</li>
+<li>Ejecutar las operaciones.</li>
+<li>Confirmar con <code>commit()</code>.</li>
+<li>Si la transacción permanece activa por un error, revertir con <code>rollback()</code>.</li>
+<li>Cerrar el administrador.</li>
+</ol>
+<p><code>flush()</code> solicita que los cambios pendientes se sincronicen con el almacenamiento dentro de la transacción; no equivale a confirmar los cambios. Por ello puede comprobarse un rollback después de llamar a <code>flush()</code>.</p>
+<p><a id="configuracion"></a></p>
+<h2>2. Ampliar el mismo proyecto</h2>
+<h3>2.1. Conservar el proyecto JDBC</h3>
+<p>No reemplaces <code>build.gradle.kts</code>, <code>App.java</code>, <code>Conexion.java</code>, <code>Configuracion.java</code>, <code>SqlScripts.java</code>, <code>.env</code> ni <code>application.yml</code> del proyecto raíz. Tampoco modifiques los DAO y servicios de 4.2.2.</p>
+<p>La aplicación JDO reutilizará la configuración existente. La clase <code>Conexion</code> se emplea únicamente para ejecutar el script de creación de la tabla de demostración; el proveedor administra sus propias conexiones a partir de las mismas propiedades de configuración.</p>
+<p>Se conserva JDK 25 y <code>options.release.set(17)</code> del proyecto raíz de 4.1. Para el subproyecto JDO y su enhancer se selecciona JDK 17. Instálalo si no está disponible y comprueba las toolchains detectadas desde la raíz:</p>
+<pre><code class="language-bash">./gradlew --version
+./gradlew -q javaToolchains
+</code></pre>
+<h3>2.2. Agregar el subproyecto Gradle</h3>
+<p>En el <code>settings.gradle.kts</code> existente, conserva el nombre del proyecto y agrega el subproyecto.</p>
+<pre><code class="language-kotlin">rootProject.name = &quot;icc-pap-u4-inventario&quot;
+include(&quot;jdo-demo&quot;)
+</code></pre>
+<p>Crea la carpeta <code>jdo-demo</code> y su archivo Gradle. Las dependencias específicas de JDO conservan las versiones de la guía original; no es necesario introducirlas en el proyecto JDBC principal.</p>
+<h4><code>jdo-demo/build.gradle.kts</code></h4>
+<pre><code class="language-kotlin">plugins {
+    application
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    }
+}
+
+dependencies {
+    // Reutilizar Configuracion, Conexion y SqlScripts del proyecto raíz.
+    implementation(project(&quot;:&quot;))
+
+    implementation(&quot;javax.jdo:jdo-api:3.2.1&quot;)
+    implementation(&quot;org.datanucleus:datanucleus-core:6.0.11&quot;)
+    implementation(&quot;org.datanucleus:datanucleus-api-jdo:6.0.5&quot;)
+    implementation(&quot;org.datanucleus:datanucleus-rdbms:6.0.10&quot;)
+
+    runtimeOnly(&quot;org.postgresql:postgresql:42.7.8&quot;)
+}
+
+application {
+    mainClass.set(&quot;edu.ups.pap.u04.jdo.JdoApp&quot;)
+}
+
+val enhance by tasks.registering(JavaExec::class) {
+    // Compilar antes de transformar el bytecode.
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set(&quot;org.datanucleus.enhancer.DataNucleusEnhancer&quot;)
+
+    // Utilizar JDK 17 también para el enhancer.
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    })
+
+    args(
+        &quot;-api&quot;, &quot;JDO&quot;,
+        layout.buildDirectory.file(
+            &quot;classes/java/main/edu/ups/pap/u04/jdo/ProductoJdo.class&quot;
+        ).get().asFile.absolutePath
+    )
+}
+
+tasks.named&lt;JavaExec&gt;(&quot;run&quot;) {
+    dependsOn(enhance)
+
+    // Configuracion.cargar() encuentra el mismo .env de 4.1.
+    workingDir = rootProject.projectDir
+
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(17))
+    })
+}
+</code></pre>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Dependencia</th>
+<th>Responsabilidad</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Proyecto raíz</td>
+<td>Configuración, conexión JDBC y recursos SQL existentes.</td>
+</tr>
+<tr>
+<td>jdo-api</td>
+<td>Interfaces y anotaciones JDO.</td>
+</tr>
+<tr>
+<td>datanucleus-core</td>
+<td>Componentes principales y enhancer.</td>
+</tr>
+<tr>
+<td>datanucleus-api-jdo</td>
+<td>Implementación de la API JDO.</td>
+</tr>
+<tr>
+<td>datanucleus-rdbms</td>
+<td>Adaptador para bases de datos relacionales.</td>
+</tr>
+<tr>
+<td>postgresql</td>
+<td>Controlador JDBC usado para PostgreSQL.</td>
+</tr>
+</tbody></table></div>
+<p>No se agrega un pool de conexiones ni se configura un sistema de logging. Gradle descarga las dependencias y ejecuta la tarea de enhancement como parte de la ejecución del subproyecto.</p>
+<h3>2.3. Crear el esquema de demostración</h3>
+<p>Agrega un recurso SQL al proyecto raíz. Conserva los cinco scripts anteriores.</p>
+<h4><code>src/main/resources/db/06-producto-jdo.sql</code></h4>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS producto_jdo (
+    codigo VARCHAR(36) PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    precio NUMERIC(10, 2) NOT NULL CHECK (precio &gt;= 0)
+);
+</code></pre>
+<p>Se utiliza una tabla nueva para comparar ambas alternativas sin alterar las operaciones realizadas en <code>producto</code> ni los datos de reservas.</p>
+<h3>2.4. Crear el modelo persistente</h3>
+<h4><code>jdo-demo/src/main/java/edu/ups/pap/u04/jdo/ProductoJdo.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04.jdo;
+
+import java.math.BigDecimal;
+import javax.jdo.annotations.*;
+
+@PersistenceCapable(table = &quot;producto_jdo&quot;, identityType = IdentityType.APPLICATION)
+public class ProductoJdo {
+
+    @PrimaryKey
+    @Column(name = &quot;codigo&quot;, length = 36)
+    private String codigo;
+
+    @Column(name = &quot;nombre&quot;, length = 100, allowsNull = &quot;false&quot;)
+    private String nombre;
+
+    @Column(name = &quot;precio&quot;, length = 10, scale = 2, allowsNull = &quot;false&quot;)
+    private BigDecimal precio;
+
+    public ProductoJdo() {}
+
+    public ProductoJdo(String codigo, String nombre, BigDecimal precio) {
+        if (codigo == null || codigo.isBlank()) {
+            throw new IllegalArgumentException(&quot;Código requerido&quot;);
+        }
+        this.codigo = codigo;
+        setNombre(nombre);
+        setPrecio(precio);
+    }
+
+    public String getCodigo() {
+        return codigo;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public void setNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException(&quot;Nombre requerido&quot;);
+        }
+        this.nombre = nombre;
+    }
+
+    public BigDecimal getPrecio() {
+        return precio;
+    }
+
+    public void setPrecio(BigDecimal precio) {
+        if (precio == null || precio.signum() &lt; 0) {
+            throw new IllegalArgumentException(&quot;Precio inválido&quot;);
+        }
+        this.precio = precio;
+    }
+}
+</code></pre>
+<p>Compara esta clase con <code>ProductoBean</code> de 4.2.2. Ambas representan datos mediante objetos y validaciones, pero solo <code>ProductoJdo</code> contiene metadatos explícitos para que el proveedor gestione la persistencia. No se modifica el código del objeto después de construirlo, porque corresponde a su identidad.</p>
+<h3>2.5. Preparar la aplicación JDO</h3>
+<p>Crea el archivo siguiente. Se reutilizan los valores de configuración de 4.1 y el DTO de 4.2.2. Así no es necesario crear otro <code>.env</code>, YAML ni guardar contraseñas en las propiedades del proyecto.</p>
+<h4><code>jdo-demo/src/main/java/edu/ups/pap/u04/jdo/JdoApp.java</code></h4>
+<pre><code class="language-java">package edu.ups.pap.u04.jdo;
+
+import edu.ups.pap.u04.Conexion;
+import edu.ups.pap.u04.Configuracion;
+import edu.ups.pap.u04.ProductoDTO;
+import edu.ups.pap.u04.SqlScripts;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.util.Properties;
+import java.util.UUID;
+import javax.jdo.*;
+
+public class JdoApp {
+
+    private static PersistenceManagerFactory crearFabrica() {
+        Configuracion config = Configuracion.cargar();
+
+        Properties p = new Properties();
+
+        p.setProperty(&quot;javax.jdo.PersistenceManagerFactoryClass&quot;,
+                &quot;org.datanucleus.api.jdo.JDOPersistenceManagerFactory&quot;);
+
+        p.setProperty(&quot;javax.jdo.option.ConnectionDriverName&quot;,
+                &quot;org.postgresql.Driver&quot;);
+        p.setProperty(&quot;javax.jdo.option.ConnectionURL&quot;, config.url());
+        p.setProperty(&quot;javax.jdo.option.ConnectionUserName&quot;, config.usuario());
+        p.setProperty(&quot;javax.jdo.option.ConnectionPassword&quot;, config.clave());
+
+        // La tabla se crea vía SQL, no automáticamente con el proveedor.
+        p.setProperty(&quot;datanucleus.schema.autoCreateAll&quot;, &quot;false&quot;);
+
+        // No utilizar un pool de conexiones en esta demostración.
+        p.setProperty(&quot;datanucleus.connectionPoolingType&quot;, &quot;None&quot;);
+        p.setProperty(&quot;datanucleus.connectionPoolingType.nontx&quot;, &quot;None&quot;);
+
+        return JDOHelper.getPersistenceManagerFactory(p);
+    }
+
+    public static void main(String[] args) throws Exception {
+
+        // Reutilizar la conexión JDBC solo para preparar la tabla.
+        try (Connection c = Conexion.abrir()) {
+            SqlScripts.ejecutar(c, &quot;/db/06-producto-jdo.sql&quot;);
+        }
+
+        PersistenceManagerFactory fabrica = crearFabrica();
+
+        try {
+            // Incorporar las llamadas progresivamente según los ejemplos.
+            String codigo = runEjemplo15(fabrica);
+            runEjemplo16(fabrica, codigo);
+            runEjemplo17(fabrica, codigo);
+            runEjemplo18(fabrica, codigo);
+            runEjemplo19(fabrica);
+        } finally {
+            fabrica.close();
+        }
+    }
+}
+</code></pre>
+<p>La clase aún necesita los métodos de los ejemplos 15 a 19 de la sección 3. Añádelos antes de su llave final. Si deseas compilar un ejemplo por vez, deja únicamente las llamadas a métodos ya implementados en <code>main</code> y agrega las restantes conforme avances.</p>
+<p><code>PersistenceManagerFactory</code> es un recurso del proveedor, no la conexión JDBC de 4.1. Se crea una vez durante la ejecución y se cierra al finalizar todos los ejemplos. Las propiedades <code>connectionPoolingType</code> desactivan el pooling de DataNucleus para conexiones transaccionales y no transaccionales. Nunca imprimas las propiedades de configuración completas, porque contienen credenciales.</p>
+<h3>2.6. Estructura del proyecto</h3>
+<pre><code class="language-text">icc-pap-u4-inventario/
+├── .env
+├── .env.example
+├── settings.gradle.kts          # incluye jdo-demo
+├── build.gradle.kts             # sin cambios
+├── gradlew
+├── gradlew.bat
+├── src/main/
+│   ├── java/edu/ups/pap/u04/
+│   │   ├── App.java
+│   │   ├── Configuracion.java
+│   │   ├── Conexion.java
+│   │   ├── SqlScripts.java
+│   │   ├── ProductoBean.java
+│   │   ├── ProductoDTO.java
+│   │   ├── ProductoMapper.java
+│   │   ├── ProductoDao.java
+│   │   ├── CategoriaDao.java
+│   │   ├── ReservaDao.java
+│   │   └── ProductoServicio.java
+│   └── resources/
+│       ├── application.yml
+│       └── db/
+│           ├── 01-categoria.sql
+│           ├── 02-producto.sql
+│           ├── 03-categorias.sql
+│           ├── 04-productos.sql
+│           ├── 05-reserva.sql
+│           └── 06-producto-jdo.sql
+└── jdo-demo/
+    ├── build.gradle.kts
+    └── src/main/java/edu/ups/pap/u04/jdo/
+        ├── ProductoJdo.java
+        └── JdoApp.java
+</code></pre>
+<p><a id="ejemplos"></a></p>
+<h2>3. Ejemplos incrementales en Java</h2>
+<p>Los ejemplos 1 a 14 permanecen en <code>App.java</code>. Para JDO continuamos con los ejemplos 15 a 19 dentro de <code>JdoApp.java</code>. Se usa otro punto de entrada para no mezclar las dependencias del proveedor con las del inventario JDBC.</p>
+<p><a id="ejemplo15"></a></p>
+<h3>3.1. Ejemplo 15 · CREATE: persistir un objeto</h3>
+<p>Se construye un producto en memoria y se solicita al proveedor que lo persista. Se utiliza un UUID para generar un código de 36 caracteres único en la tabla de demostración.</p>
+<pre><code class="language-java">private static String runEjemplo15(PersistenceManagerFactory fabrica) {
+    System.out.println(&quot;Ejemplo 15 - Persistir producto&quot;);
+
+    String codigo = UUID.randomUUID().toString();
+    ProductoJdo producto = new ProductoJdo(
+            codigo, &quot;Regla&quot;, new BigDecimal(&quot;1.50&quot;));
+
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+        pm.makePersistent(producto);
+        tx.commit();
+
+        System.out.println(&quot;Producto guardado: &quot; + codigo);
+        return codigo;
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+}
+</code></pre>
+<p>En JDBC debíamos escribir un INSERT y asignar cada valor. Aquí el administrador recibe un objeto y el proveedor traduce la operación mediante sus metadatos. El código se devuelve para utilizarlo en los siguientes ejemplos.</p>
+<p><a id="ejemplo16"></a></p>
+<h3>3.2. Ejemplo 16 · READ: recuperar y transferir datos</h3>
+<pre><code class="language-java">private static void runEjemplo16(PersistenceManagerFactory fabrica, String codigo) {
+    System.out.println(&quot;Ejemplo 16 - Recuperar por identidad&quot;);
+
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    ProductoDTO dto;
+
+    try {
+        tx.begin();
+
+        ProductoJdo producto = pm.getObjectById(ProductoJdo.class, codigo);
+
+        // Copiar los datos mientras el contexto está abierto.
+        dto = new ProductoDTO(
+                producto.getCodigo(),
+                producto.getNombre(),
+                producto.getPrecio()
+        );
+
+        tx.commit();
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+
+    // El DTO no depende de un PersistenceManager abierto.
+    System.out.println(&quot;Producto recuperado: &quot; + dto);
+}
+</code></pre>
+<p><code>getObjectById()</code> busca el objeto por la identidad definida en los metadatos. Se abre un administrador diferente del utilizado para guardar. El proveedor puede utilizar su caché; la comprobación con un cliente SQL verifica el almacenamiento directamente. En lugar de devolver un objeto administrado fuera de su contexto, se copian los datos al DTO que ya implementamos en 4.2.2.</p>
+<p><a id="ejemplo17"></a></p>
+<h3>3.3. Ejemplo 17 · UPDATE: modificar un objeto persistente</h3>
+<pre><code class="language-java">private static void runEjemplo17(PersistenceManagerFactory fabrica, String codigo) {
+    System.out.println(&quot;Ejemplo 17 - Actualizar producto&quot;);
+
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+
+        ProductoJdo producto = pm.getObjectById(ProductoJdo.class, codigo);
+        producto.setPrecio(new BigDecimal(&quot;1.75&quot;));
+
+        // El proveedor detecta el cambio; no escribimos UPDATE.
+        tx.commit();
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+
+    // Verificar con otro administrador y otra transacción.
+    pm = fabrica.getPersistenceManager();
+    tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+        ProductoJdo producto = pm.getObjectById(ProductoJdo.class, codigo);
+        System.out.println(&quot;Precio actualizado: &quot; + producto.getPrecio());
+        tx.commit();
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+}
+</code></pre>
+<p>El cambio del precio se realiza sobre un objeto administrado dentro de la transacción. El proveedor registra el cambio y lo aplica cuando corresponde, sin necesidad de escribir manualmente una sentencia SQL UPDATE. Se verifica el nuevo valor desde un administrador distinto.</p>
+<p><a id="ejemplo18"></a></p>
+<h3>3.4. Ejemplo 18 · DELETE: eliminar un objeto persistente</h3>
+<pre><code class="language-java">private static void runEjemplo18(PersistenceManagerFactory fabrica, String codigo) {
+    System.out.println(&quot;Ejemplo 18 - Eliminar producto&quot;);
+
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+
+        ProductoJdo producto = pm.getObjectById(ProductoJdo.class, codigo);
+        pm.deletePersistent(producto);
+
+        tx.commit();
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+
+    verificarAusencia(fabrica, codigo);
+    System.out.println(&quot;Eliminación verificada: &quot; + codigo);
+}
+</code></pre>
+<p>El método siguiente se comparte con el ejemplo 19. Comprueba que la identidad ya no está disponible; el acceso al getter fuerza la lectura si el proveedor cargó el objeto de manera diferida.</p>
+<pre><code class="language-java">private static void verificarAusencia(PersistenceManagerFactory fabrica, String codigo) {
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+        ProductoJdo producto = pm.getObjectById(ProductoJdo.class, codigo);
+        producto.getNombre();
+
+        // Alcanzar este punto indica que se encontró el objeto.
+        throw new IllegalStateException(&quot;El producto todavía existe: &quot; + codigo);
+
+    } catch (JDOObjectNotFoundException esperado) {
+        // La identidad no está presente; es el resultado esperado.
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+}
+</code></pre>
+<p>Solo se elimina la identidad creada en el ejemplo 15. No se modifica la tabla del inventario JDBC ni se borra la totalidad de la tabla JDO.</p>
+<p><a id="ejemplo19"></a></p>
+<h3>3.5. Ejemplo 19 · Transacción y rollback</h3>
+<p>Se persiste un objeto temporal y se solicita una sincronización explícita con el almacenamiento. Después se revierte la transacción y se verifica que la identidad no existe.</p>
+<pre><code class="language-java">private static void runEjemplo19(PersistenceManagerFactory fabrica) {
+    System.out.println(&quot;Ejemplo 19 - Verificar rollback&quot;);
+
+    String codigo = UUID.randomUUID().toString();
+
+    PersistenceManager pm = fabrica.getPersistenceManager();
+    Transaction tx = pm.currentTransaction();
+
+    try {
+        tx.begin();
+
+        pm.makePersistent(new ProductoJdo(
+                codigo, &quot;Producto temporal&quot;, new BigDecimal(&quot;2.00&quot;)));
+
+        // Enviar los cambios pendientes dentro de la transacción.
+        pm.flush();
+
+        // No confirmar la inserción.
+        tx.rollback();
+
+    } finally {
+        try {
+            if (tx.isActive()) tx.rollback();
+        } finally {
+            pm.close();
+        }
+    }
+
+    verificarAusencia(fabrica, codigo);
+    System.out.println(&quot;Rollback verificado: &quot; + codigo);
+}
+</code></pre>
+<p>El rollback debe revertir la inserción aunque el proveedor haya enviado la sentencia mediante <code>flush()</code>. Si el objeto continúa presente, la verificación genera una excepción.</p>
+<h3>3.6. Compilar y ejecutar</h3>
+<p>Desde la raíz de <code>icc-pap-u4-inventario</code>, una vez creados ambos archivos Java del subproyecto:</p>
+<pre><code class="language-bash">./gradlew :jdo-demo:clean :jdo-demo:run
+</code></pre>
+<p>Para observar el paso de enhancement por separado:</p>
+<pre><code class="language-bash">./gradlew :jdo-demo:enhance
+./gradlew :jdo-demo:run
+</code></pre>
+<p>En Windows reemplaza <code>./gradlew</code> por <code>.\gradlew.bat</code>.</p>
+<p>Salida esperada si las operaciones terminan correctamente; los códigos se generan en cada ejecución y el proveedor puede emitir mensajes adicionales:</p>
+<pre><code class="language-text">Ejemplo 15 - Persistir producto
+Producto guardado: &lt;codigo-generado&gt;
+Ejemplo 16 - Recuperar por identidad
+Producto recuperado: ProductoDTO[codigo=&lt;codigo-generado&gt;, nombre=Regla, precio=1.50]
+Ejemplo 17 - Actualizar producto
+Precio actualizado: 1.75
+Ejemplo 18 - Eliminar producto
+Eliminación verificada: &lt;codigo-generado&gt;
+Ejemplo 19 - Verificar rollback
+Rollback verificado: &lt;otro-codigo-generado&gt;
+</code></pre>
+<p>Desde un cliente SQL comprueba las identidades impresas:</p>
+<pre><code class="language-sql">SELECT codigo, nombre, precio
+FROM producto_jdo
+ORDER BY codigo;
+</code></pre>
+<p>Después de ejecutar correctamente los cinco ejemplos, ninguno de los dos códigos nuevos debe aparecer. Si la tabla ya contenía filas de ejecuciones anteriores o de otras prácticas, estas se conservan. Para observar físicamente el INSERT o UPDATE antes de eliminarlos, ejecuta primero solo los ejemplos 15 a 17 y comprueba los datos desde el cliente SQL.</p>
+<p>El inventario JDBC sigue disponible:</p>
+<pre><code class="language-bash">./gradlew :run --args=&quot;4&quot;
+./gradlew :run --args=&quot;13&quot;
+</code></pre>
+<h3>3.7. Diagnóstico de errores de ejecución</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Situación</th>
+<th>Causa que debes verificar</th>
+<th>Acción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gradle no encuentra JDK 17</td>
+<td>El subproyecto requiere esa toolchain.</td>
+<td>Instalar JDK 17 y revisar <code>./gradlew -q javaToolchains</code>.</td>
+</tr>
+<tr>
+<td>Gradle no resuelve dependencias</td>
+<td>Repositorio, red o coordenadas de dependencias.</td>
+<td>Verificar acceso a Maven Central y las coordenadas especificadas.</td>
+</tr>
+<tr>
+<td>Clase no preparada para persistencia</td>
+<td>Se omitió el enhancement o se recompiló la clase después.</td>
+<td>Ejecutar <code>./gradlew :jdo-demo:clean :jdo-demo:run</code>.</td>
+</tr>
+<tr>
+<td>No se encuentra la variable de entorno</td>
+<td><code>.env</code> ausente o directorio de ejecución incorrecto.</td>
+<td>Conservar <code>.env</code> de 4.1 y el <code>workingDir</code> configurado.</td>
+</tr>
+<tr>
+<td>Tabla no encontrada</td>
+<td>Falta ejecutar el esquema o no se utiliza la misma base.</td>
+<td>Verificar <code>06-producto-jdo.sql</code>, permisos y URL.</td>
+</tr>
+<tr>
+<td>Error de mapeo</td>
+<td>Metadatos incompatibles con el esquema existente.</td>
+<td>Comparar <code>ProductoJdo</code> con las columnas de <code>producto_jdo</code>.</td>
+</tr>
+</tbody></table></div>
+<p><a id="otros"></a></p>
+<h2>4. Otros lenguajes</h2>
+<p>JDO pertenece a Java. Otros ecosistemas ofrecen mecanismos de persistencia de objetos, como SQLAlchemy en Python y TypeORM en TypeScript. Cada biblioteca posee sus propios metadatos, contexto y gestión de transacciones.</p>
+<p>El objetivo común es reducir el código repetitivo de persistencia, no eliminar la necesidad de diseñar el esquema, validar datos y respetar las restricciones de la base. En esta guía no se agregan dependencias de otros lenguajes.</p>
+<p><a id="practica"></a></p>
+<h2>5. PC4.2.3 · Práctica de clase</h2>
+<ol>
+<li>Agrega el subproyecto JDO y ejecuta los ejemplos 15 a 19.</li>
+<li>Comprueba las operaciones de creación, recuperación, modificación y eliminación. Interrumpe la secuencia después del ejemplo 17 para inspeccionar el precio directamente en PostgreSQL; conserva el código generado y completa después la eliminación con ese código o desde tu cliente SQL.</li>
+<li>Verifica que el objeto del ejemplo 19 no existe después del rollback.</li>
+<li>Transfiere los datos a un <code>ProductoDTO</code> antes de cerrar el administrador. Explica la utilidad de mantener el DTO independiente del proveedor.</li>
+<li>Compara los ejemplos 5–8 y 14 con los ejemplos 15–19. Identifica qué tareas se realizan mediante JDBC manual y cuáles asume DataNucleus.</li>
+</ol>
+<p><strong>Ampliación opcional:</strong> incorpora una descripción al modelo persistente y crea una migración nueva, por ejemplo <code>ALTER TABLE producto_jdo ADD COLUMN IF NOT EXISTS descripcion VARCHAR(200)</code>. Si la tabla ya contiene filas, decide qué valor utilizar para los datos existentes. Actualiza el modelo y su mapeo, vuelve a ejecutar el enhancement y comprueba que el nuevo atributo se guarda y recupera correctamente.</p>
+<p>En <code>evidencias/PC4.2.3.md</code> registra archivos, dependencias, comandos, resultados del enhancement, verificaciones SQL y enlace al commit. No incluyas contraseñas ni archivos generados dentro de <code>build/</code>.</p>
 <pre><code class="language-bash">git status
-git add src evidencias
-git commit -m &quot;feat(pc4.2c): java-data-objects&quot;
+git add src jdo-demo settings.gradle.kts evidencias
+git commit -m &quot;feat(pc4.2.3): persistencia-java-data-objects&quot;
 git push
 git log -1 --format=%H
 </code></pre>
-<p>Ajusta las rutas de <code>git add</code> a los archivos que realmente creaste. Incluye también configuración o SQL si cambiaste esos archivos. El último comando muestra el hash real que debes enlazar en tu evidencia.</p>
-<h3>Lo esencial</h3>
-<ul>
-<li>JDO necesita una implementación de persistencia.</li>
-<li>Los metadatos y el enhancer preparan el modelo persistente.</li>
-<li>Las transacciones siguen siendo explícitas.</li>
-<li>JDO gestiona objetos; JDBC expone operaciones SQL.</li>
-</ul>
-<h2>Referencias técnicas</h2>
-<ul>
-<li><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">JDBC, Java 25</a></li>
-<li><a href="https://jdbc.postgresql.org/documentation/">PostgreSQL JDBC</a></li>
-<li><a href="https://db.apache.org/jdo/">Apache JDO</a></li>
-<li><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/guide.html">DataNucleus JDO</a></li>
-</ul>
+<p><a id="esencial"></a></p>
+<h2>6. Lo esencial</h2>
+<p>JDO ofrece una API para gestionar objetos persistentes mediante un proveedor. DataNucleus utiliza metadatos y enhancement para administrar el estado de las instancias y ejecutar las operaciones correspondientes. El administrador y la fábrica se cierran explícitamente. Las transacciones siguen siendo fundamentales.</p>
+<p>La secuencia de 4.1 a 4.2.3 permite diferenciar cuatro niveles:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Apartado</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>4.1</td>
+<td>Conexión, scripts de inicialización y consulta básica.</td>
+</tr>
+<tr>
+<td>4.2.1</td>
+<td>CRUD y transacciones con JDBC directo.</td>
+</tr>
+<tr>
+<td>4.2.2</td>
+<td>Modelos, DTO, mapeo, DAO y capa de servicios.</td>
+</tr>
+<tr>
+<td>4.2.3</td>
+<td>CRUD y transacciones mediante persistencia de objetos JDO.</td>
+</tr>
+</tbody></table></div>
+<p><a id="referencias"></a></p>
+<h2>7. Referencias</h2>
+<p><a href="https://db.apache.org/jdo/">Apache JDO</a><br><a href="https://db.apache.org/jdo/content/api32/apidocs/index.html">API JDO 3.2</a><br><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/guide.html">DataNucleus JDO 6.0</a><br><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/persistence.html">Guía de persistencia y configuración de DataNucleus</a><br><a href="https://www.datanucleus.org/products/accessplatform_6_0/jdo/enhancer.html">Guía de enhancement</a><br><a href="https://gist.github.com/PabloT18/5a9b6b23ee4a7434146347f50cbe0812">Guía de Java y Gradle</a><br><a href="https://gist.github.com/PabloT18/462fbf924e11fe9a8e5c560c17a12218">Guía de PostgreSQL con Docker y clientes</a><br><a href="https://github.com/PabloT18/icc-ppw-frameworks-backend/blob/main/spring-boot/05_repositorios_persistencia.md">Guía de repositorios y persistencia</a><br><a href="https://www.postgresql.org/docs/current/">Documentación PostgreSQL</a><br><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.sql/java/sql/package-summary.html">API JDBC de Java 25</a></p>
 
       
   <nav class="article-nav" aria-label="Recursos del contenido">
